@@ -49,7 +49,7 @@ Load the `extension` directory using **Load unpacked** on `chrome://extensions` 
 
 Browser access JWTs expire after ten minutes. A rotating refresh credential permits renewal for up to seven days from sign-in. Both cookies use Secure, HttpOnly and SameSite Strict. Use the documented Chrome loopback URL for local development. Public hosting requires HTTPS. Nginx limits account request sizes and throttles sign-in, registration and pairing per client IP. The private API requires a custom request header for mutations and grants no cross-origin browser preflights.
 
-Pairing uses an expiring three-minute device code. The worker exchanges its independent secret for a ten-minute status-only credential. It retains the credential in extension session storage. The database stores hashes of refresh, pairing-secret and extension credentials. The extension credential is scoped to account status.
+Pairing uses an expiring three-minute device code. The worker exchanges its independent secret for a ten-minute scoped credential. It retains the credential in extension session storage. The database stores hashes of refresh, pairing-secret and extension credentials. With the optional Codeforces scope, the credential can also read practice totals and record provider-verified observations for the approved connection.
 
 Maven runs expiry integration tests with a disposable Testcontainers PostgreSQL service by default. To use an existing dedicated **test** database, set `CODEORBIT_TEST_DB_URL`, `CODEORBIT_TEST_DB_USER` and `CODEORBIT_TEST_DB_PASSWORD`. The test context applies migrations to that database.
 
@@ -57,7 +57,7 @@ Maven runs expiry integration tests with a disposable Testcontainers PostgreSQL 
 
 Sign in, save a Codeforces handle, then choose **Import public practice data**. Each refresh reads the public profile rating and scans up to 50 recent public submissions across two pages. The dashboard shows the source, last successful sync, coverage, accepted submissions and distinct problems identified across successful imports for that connection. Missing ratings display as unknown. Refreshes are limited to one per minute per CodeOrbit user. A failed refresh preserves previously imported data.
 
-LeetCode, GeeksforGeeks, CodeChef and HackerRank currently support handle management only. The capability matrix records the access limitations for each. Extension observations use the same transactional counting service in tests. Live capture belongs to Phase 5.
+LeetCode, GeeksforGeeks, CodeChef and HackerRank currently support handle management only. The capability matrix records the access limitations for each. The Chrome extension supports observations on Codeforces submission detail pages.
 
 To repeat the optional live browser check on a disposable running stack, set `CODEORBIT_LIVE_HANDLE` to a public Codeforces handle before running `./scripts/smoke.sh`. The test creates a local test account.
 
@@ -74,3 +74,13 @@ Sign in to see overall distinct platform problems and accepted submissions. Open
 Catalog completion requires a matching solved numerator and catalog denominator from the same snapshot within the last 24 hours. The live Codeforces adapter currently supplies problem ratings and a partial submission history. Activity uses the profile time zone, preserves provider-only dates and shows 20 entries per page.
 
 The dashboard acceptance fixture is for a disposable test database only. CI loads `web/e2e/fixtures/dashboard.sql` after migration V4 and runs the browser suite with `CODEORBIT_DASHBOARD_FIXTURE=1`.
+
+## Record an accepted Codeforces submission
+
+Connect the Codeforces handle in Account settings. Start pairing from the extension popup. In the dashboard, enter the code and select **Record accepted submissions** for that handle before approving. Finish pairing, choose **Enable Codeforces**, and grant Chrome access to Codeforces. Open or reload the submission detail page while signed in to that coding account.
+
+The worker checks the active document and account. The API checks the exact submission ID against up to 50 recent submissions for that handle in the specified contest. A solo accepted verdict supplies the problem, language and timestamp. Open the popup to see your counts and the most recent result. If verification fails, check the handle and open the detail page again. **Disable Codeforces** removes host access. Dashboard revocation or sign-out invalidates the associated authorization.
+
+Source archiving is unavailable for this adapter. The supported provider response contains submission metadata only. The extension never reads the editor or queues source code.
+
+For the browser fixtures, stop the local stack so port 8080 is free, then run `npm --prefix web run test:observations`. For the optional live-verdict check against a disposable running stack, set `CODEORBIT_LIVE_CAPTURE_HANDLE` to a public handle with a recent solo acceptance and run `npm --prefix web run test:extension`. That test supplies a synthetic account header and uses the real provider verdict.

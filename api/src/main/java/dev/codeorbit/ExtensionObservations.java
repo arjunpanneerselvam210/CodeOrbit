@@ -15,7 +15,7 @@ class ExtensionObservations {
 
   record Candidate(UUID link, String handle, long contest, long submission) {}
 
-  record Overview(UUID link, String handle, long solves, long submissions) {}
+  record Overview(UUID link, String handle, Long solves, Long submissions) {}
 
   private final JdbcClient db;
   private final PracticeStore store;
@@ -51,6 +51,7 @@ class ExtensionObservations {
   @GetMapping("/overview")
   Overview overview(@RequestHeader(value = "Authorization", defaultValue = "") String bearer) {
     var g = grant(bearer, false);
+    if (g.link == null) return new Overview(null, null, null, null);
     return db.sql(
             """
             select (select count(*) from user_solve where owner=?) solves,

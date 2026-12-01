@@ -97,7 +97,7 @@ try {
     await expect
       .poll(
         async () =>
-          (await (await dashboard.request.get('/api/account/dashboard')).json())
+          (await (await dashboard.request.get('http://127.0.0.1:8080/api/account/dashboard')).json())
             .submissions,
         { timeout: 22000 },
       )

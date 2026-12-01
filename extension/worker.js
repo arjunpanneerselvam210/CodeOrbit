@@ -93,6 +93,7 @@ async function popup(action) {
     return 'Connected as ' + (await call('status', null, token)).username
   if (action === 'stats' && token) {
     const view = await call('overview', null, token)
+    if (!view.link) return 'Status only. Pair again and approve a linked Codeforces handle to record submissions.'
     const feedback =
       last?.epoch === epoch
         ? last.message
@@ -102,9 +103,7 @@ async function popup(action) {
       ' distinct solves · ' +
       view.submissions +
       ' accepted submissions. ' +
-      (view.link
-        ? 'Paired for @' + view.handle + '. ' + feedback
-        : 'Status only. Pair again and approve a linked Codeforces handle to record submissions.')
+      'Paired for @' + view.handle + '. ' + feedback
     )
   }
   return action === 'stats'
