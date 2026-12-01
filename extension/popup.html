@@ -3,4 +3,9 @@
 <button id="dashboard">Open dashboard</button><button id="pair">Start pairing</button>
 <button id="finish">Finish pairing</button><button id="enable">Enable Codeforces</button><button id="disable">Disable Codeforces</button>
 <p>Open your accepted submission detail page while signed in to the approved Codeforces account. Reload to retry verification.</p>
-<script src="popup.js"></script></html>
+<form id="archive" hidden>
+<label>Accepted submission<select id="submission"></select></label>
+<label>Approach name<input id="approach" maxlength="80" required></label>
+<button type="submit">Preview destination</button><p id="destination"></p>
+<button id="save" type="button" disabled>Save approach</button><button id="skip" type="button">Skip</button>
+</form><script src="popup.js"></script></html>

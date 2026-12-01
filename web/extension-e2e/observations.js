@@ -25,6 +25,7 @@ const root = await mkdtemp(join(tmpdir(), 'codeorbit-observation-'))
 const profile = join(root, 'profile')
 const fixtureExtension = await pregrantHost(extension, root)
 const requests = []
+const archiveSaves = []
 const seen = new Set()
 let user = 'alice'
 let holdOverview = false,
@@ -52,6 +53,25 @@ const server = createServer(async (req, res) => {
       solves: seen.size,
       submissions: seen.size,
     })
+  }
+  if (req.url === '/api/extension/archive/options')
+    return send({
+      link: user + '-link',
+      binding: 'fixture',
+      submissions: user === 'alice' && seen.size ? ['123'] : [],
+    })
+  if (req.url === '/api/extension/archive/preview')
+    return send({
+      repository: 'test/solutions',
+      branch: 'main',
+      visibility: 'private',
+      path: 'problems/codeforces/100-A/HashMap.js',
+    })
+  if (req.url === '/api/extension/archive/save') {
+    let raw = ''
+    for await (const part of req) raw += part
+    archiveSaves.push(JSON.parse(raw))
+    return send({ job: 'fixture-job', state: 'pending' }, 202)
   }
   if (req.url === '/api/extension/observations') {
     let raw = ''
@@ -153,6 +173,30 @@ try {
   await open(123)
   await expect.poll(() => requests.length).toBe(2)
   assert.equal(seen.size, 1)
+  await popup.reload()
+  await popup.getByLabel('Approach name').fill('HashMap')
+  await popup.getByText('Preview destination').click()
+  await expect(popup.locator('#destination')).toContainText(
+    'test/solutions (private) · main',
+  )
+  await popup.getByText('Skip', { exact: true }).click()
+  assert.equal(archiveSaves.length, 0)
+  await popup.reload()
+  await popup.getByLabel('Approach name').fill('HashMap')
+  await popup.getByText('Preview destination').click()
+  await popup.getByText('Save approach').click()
+  await expect(popup.locator('#destination')).toContainText(
+    'Archive request recorded',
+  )
+  assert.deepEqual(archiveSaves, [
+    {
+      link: 'alice-link',
+      binding: 'fixture',
+      submission: '123',
+      approach: 'HashMap',
+      path: 'problems/codeforces/100-A/HashMap.js',
+    },
+  ])
   // Navigate while the worker checks the binding. A previous document must not be submitted.
   holdOverview = true
   await open(125)

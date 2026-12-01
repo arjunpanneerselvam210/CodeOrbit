@@ -1,3 +1,5 @@
 body {width:280px;margin:16px;font:14px/1.45 system-ui;color:#eef6ff;background:#101b2c}
 h1 {font-size:20px;color:#a5f3fc}
 button {padding:7px;margin:2px;border:0;border-radius:4px;cursor:pointer}
+#archive label {display:grid;gap:4px;margin:8px 0}
+#destination {overflow-wrap:anywhere}

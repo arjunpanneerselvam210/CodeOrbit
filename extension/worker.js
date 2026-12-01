@@ -93,7 +93,8 @@ async function popup(action) {
     return 'Connected as ' + (await call('status', null, token)).username
   if (action === 'stats' && token) {
     const view = await call('overview', null, token)
-    if (!view.link) return 'Status only. Pair again and approve a linked Codeforces handle to record submissions.'
+    if (!view.link)
+      return 'Status only. Pair again and approve a linked Codeforces handle to record submissions.'
     const feedback =
       last?.epoch === epoch
         ? last.message
@@ -103,7 +104,10 @@ async function popup(action) {
       ' distinct solves · ' +
       view.submissions +
       ' accepted submissions. ' +
-      'Paired for @' + view.handle + '. ' + feedback
+      'Paired for @' +
+      view.handle +
+      '. ' +
+      feedback
     )
   }
   return action === 'stats'
@@ -209,7 +213,7 @@ async function observation(msg, sender) {
     )
     message =
       result.status === 'recorded'
-        ? 'Accepted submission recorded. Source archiving is unavailable.'
+        ? 'Accepted submission recorded.'
         : 'Acceptance could not be verified. Reload the submission later.'
   } catch (error) {
     message = error.message
@@ -220,6 +224,31 @@ async function observation(msg, sender) {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return
   const trusted = sender.url === chrome.runtime.getURL('popup.html')
+  if (trusted && msg && typeof msg === 'object') {
+    if (!['options', 'preview', 'save'].includes(msg.archive)) return
+    if (
+      msg.archive !== 'options' &&
+      (!msg.input ||
+        typeof msg.input.approach !== 'string' ||
+        msg.input.approach.length > 80 ||
+        JSON.stringify(msg.input).length > 1500)
+    )
+      return
+    chrome.storage.session
+      .get('token')
+      .then(({ token }) =>
+        token
+          ? call(
+              'archive/' + msg.archive,
+              msg.archive === 'options' ? null : msg.input,
+              token,
+            )
+          : null,
+      )
+      .then(reply)
+      .catch(() => reply(null))
+    return true
+  }
   if (
     trusted &&
     ![

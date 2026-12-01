@@ -1,3 +1,4 @@
+import { finishGitHub } from './githubCallback.js'
 import Account from './Account.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -61,6 +62,7 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')).render(
+if (location.pathname === '/github/callback') finishGitHub()
+else createRoot(document.getElementById('root')).render(
   <StrictMode><App /></StrictMode>,
 )

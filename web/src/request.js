@@ -19,7 +19,8 @@ export async function request(path, method = 'GET', body, retry = true) {
       401: 'Please sign in again.',
       403: 'Access denied.',
       404: 'Connection no longer available.',
-      409: 'Username already in use.',
+      409: path.startsWith('account/github') ? 'Repository selection changed. Refresh and review it again.' : 'Username already in use.',
+      422: 'GitHub could not authorize this destination. Review the app installation and your write access.',
       429: 'Too many attempts. Try again later.',
     }
     throw Object.assign(

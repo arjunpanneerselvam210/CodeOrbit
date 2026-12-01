@@ -75,7 +75,8 @@ class SecurityConfiguration {
                         "/api/platforms",
                         "/api/health",
                         "/api/extension/status",
-                        "/api/extension/overview")
+                        "/api/extension/overview",
+                        "/api/extension/archive/options")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.POST,
@@ -85,7 +86,9 @@ class SecurityConfiguration {
                         "/api/auth/logout",
                         "/api/extension/pair",
                         "/api/extension/exchange",
-                        "/api/extension/observations")
+                        "/api/extension/observations",
+                        "/api/extension/archive/preview",
+                        "/api/extension/archive/save")
                     .permitAll()
                     .requestMatchers("/api/account/**")
                     .hasAuthority("WEB")

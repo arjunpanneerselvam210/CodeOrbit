@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 
 import { request } from './request.js'
+import GitHubSettings from './GitHubSettings.jsx'
 import Dashboard from './Dashboard.jsx'
 
 export default function Account({ platforms, onSignedIn }) {
+  const [archiveBinding,setArchiveBinding]=useState(null)
   const [profile, setProfile] = useState(null)
   const [links, setLinks] = useState([])
   const [register, setRegister] = useState(false)
@@ -239,12 +241,14 @@ export default function Account({ platforms, onSignedIn }) {
                 {inputs([['handle', 'Platform handle', 'text']])}
                 <button>Add or replace handle</button>
               </form>
+              <GitHubSettings key={profile.username} onBinding={setArchiveBinding}/>
               <h3>Chrome extension</h3>
               <form
                 onSubmit={submit(async (data) => {
                   await request('account/extension', 'POST', {
                     code: data.code,
                     captureLink: data.captureLink || null,
+                    archiveBinding: data.archiveBinding || null,
                   })
                   setMessage('Approved. Finish connecting in the extension.')
                 })}
@@ -263,7 +267,8 @@ export default function Account({ platforms, onSignedIn }) {
                       Codeforces
                     </label>
                   ))}
-                <button>Approve extension</button>
+                {archiveBinding && <label><input type="checkbox" name="archiveBinding" value={archiveBinding.version}/>Allow saving verified source to {archiveBinding.repository} on {archiveBinding.branch}</label>}
+                  <button>Approve extension</button>
               </form>
               <form
                 onSubmit={submit(async () => {

@@ -43,7 +43,7 @@ class Accounts {
 
   record Link(String platform, String handle) {}
 
-  record Code(String code, UUID captureLink) {}
+  record Code(String code, UUID captureLink, UUID archiveBinding) {}
 
   record Exchange(String secret) {}
 
@@ -183,15 +183,15 @@ class Accounts {
   List<Map<String, Object>> links(@AuthenticationPrincipal Identity u) {
     return db.sql(
             """
-            select l.id,l.platform,l.handle,c.availability,l.sync_failed as "syncFailed",
-              s.sampled_at as "lastSuccess",s.source,s.coverage,s.rating,a.reported_solved as "reportedSolved", a.sampled_at as "reportedAt",
-              observed.solved as "identifiedSolves",observed.events as "acceptedEvents"
-            from platform_link l join platform_capability c on c.slug=l.platform
-            left join lateral (select * from platform_snapshot where link_id=l.id order by sampled_at desc limit 1) s on true
-            left join lateral (select reported_solved,sampled_at from platform_snapshot where link_id=l.id and reported_solved is not null order by sampled_at desc limit 1) a on true
-            cross join lateral (select count(distinct problem_id) solved,count(*) events from submission where link_id=l.id) observed
-            where l.owner=? and l.active order by l.platform
-            """)
+select l.id,l.platform,l.handle,c.availability,l.sync_failed as "syncFailed",
+  s.sampled_at as "lastSuccess",s.source,s.coverage,s.rating,a.reported_solved as "reportedSolved", a.sampled_at as "reportedAt",
+  observed.solved as "identifiedSolves",observed.events as "acceptedEvents"
+from platform_link l join platform_capability c on c.slug=l.platform
+left join lateral (select * from platform_snapshot where link_id=l.id order by sampled_at desc limit 1) s on true
+left join lateral (select reported_solved,sampled_at from platform_snapshot where link_id=l.id and reported_solved is not null order by sampled_at desc limit 1) a on true
+cross join lateral (select count(distinct problem_id) solved,count(*) events from submission where link_id=l.id) observed
+where l.owner=? and l.active order by l.platform
+""")
         .param(u.owner())
         .query()
         .listOfRows();
@@ -245,6 +245,14 @@ class Accounts {
 
   @PostMapping("/api/account/extension")
   void approve(@AuthenticationPrincipal Identity u, @RequestBody Code input) {
+    if (input.archiveBinding() != null
+        && (input.captureLink() == null
+            || !db.sql(
+                    "select exists(select 1 from github_connection where owner=? and version=? and"
+                        + " repository is not null)")
+                .params(u.owner(), input.archiveBinding())
+                .query(Boolean.class)
+                .single())) throw failure(HttpStatus.BAD_REQUEST);
     if (input.captureLink() != null
         && !db.sql(
                 "select exists(select 1 from platform_link where id=? and owner=? and active and"
@@ -253,30 +261,36 @@ class Accounts {
             .query(Boolean.class)
             .single()) throw failure(HttpStatus.BAD_REQUEST);
     if (db.sql(
-                "update extension_pair set session_id=?, capture_link=? where user_code=? and"
-                    + " session_id is null and expires>now()")
-            .params(u.session(), input.captureLink(), field(input.code, 16))
+                "update extension_pair set session_id=?, capture_link=?,archive_binding=? where"
+                    + " user_code=? and session_id is null and expires>now()")
+            .params(u.session(), input.captureLink(), input.archiveBinding(), field(input.code, 16))
             .update()
         != 1) throw failure(HttpStatus.BAD_REQUEST);
   }
 
-  record Binding(UUID session, UUID link) {}
+  record Binding(UUID session, UUID link, UUID archive) {}
 
   @PostMapping("/api/extension/exchange")
   Map<String, String> exchange(@RequestBody Exchange input) {
     var session =
         db.sql(
                 "delete from extension_pair where secret_hash=? and session_id is not null and"
-                    + " expires>now() returning session_id,capture_link")
+                    + " expires>now() returning session_id,capture_link,archive_binding")
             .param(SessionTokens.hash(field(input.secret, 64)))
-            .query((r, i) -> new Binding(r.getObject(1, UUID.class), r.getObject(2, UUID.class)))
+            .query(
+                (r, i) ->
+                    new Binding(
+                        r.getObject(1, UUID.class),
+                        r.getObject(2, UUID.class),
+                        r.getObject(3, UUID.class)))
             .optional()
             .orElseThrow(() -> failure(HttpStatus.UNAUTHORIZED));
     String token = tokens.randomToken(32);
     db.sql(
-            "insert into extension_grant(token_hash,session_id,expires,capture_link)"
-                + " values(?,?,now()+interval '10 minutes',?)")
-        .params(SessionTokens.hash(token), session.session(), session.link())
+            "insert into"
+                + " extension_grant(token_hash,session_id,expires,capture_link,archive_binding)"
+                + " values(?,?,now()+interval '10 minutes',?,?)")
+        .params(SessionTokens.hash(token), session.session(), session.link(), session.archive())
         .update();
     return Map.of("token", token);
   }

@@ -84,3 +84,13 @@ The worker checks the active document and account. The API checks the exact subm
 Source archiving is unavailable for this adapter. The supported provider response contains submission metadata only. The extension never reads the editor or queues source code.
 
 For the browser fixtures, stop the local stack so port 8080 is free, then run `npm --prefix web run test:observations`. For the optional live-verdict check against a disposable running stack, set `CODEORBIT_LIVE_CAPTURE_HANDLE` to a public handle with a recent solo acceptance and run `npm --prefix web run test:extension`. That test supplies a synthetic account header and uses the real provider verdict.
+
+## Configure GitHub solution archives
+
+Register a GitHub App with repository **Contents — Read and write** and the default metadata access. Set its authorization callback to the exact dashboard origin followed by `/github/callback`. For local development this is `http://127.0.0.1:8080/github/callback`. Use HTTPS on a hosted dashboard. Leave the installation setup URL empty. CodeOrbit lists installations through the authorized user's session.
+
+Set the GitHub App ID, slug, OAuth client ID, client secret, callback and private key in the backend environment using the names in `.env.example`. For `CODEORBIT_GITHUB_PRIVATE_KEY`, convert the downloaded PEM with `openssl pkcs8 -topk8 -nocrypt -in app.pem -outform DER | base64 -w0`. Generate a separate `CODEORBIT_ARCHIVE_KEY` with `openssl rand -base64 32`. Keep both keys in the deployment's secret storage and retain the archive key across restarts so pending work and connected accounts remain readable.
+
+In Account settings, connect GitHub. Use the creation link for a new repository if needed, initialize its branch, and install the app on the selected repository. Review its name, visibility and existing branch before enabling uploads. A destination change invalidates previous archive grants and cancels pending uploads. The dashboard shows each request's state and the commit on success.
+
+Archiving becomes available in the extension for an adapter that can retrieve the accepted revision for the approved coding account. The current production Codeforces API integration supplies verdicts and metadata only. The test suite exercises the complete save and delivery path with a test-only accepted-source provider and a simulated GitHub installation.
