@@ -1,0 +1,59 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:${CODEORBIT_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - frontend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  api:
+    build: ./api
+    environment:
+      CODEORBIT_JWT_KEY: ${CODEORBIT_JWT_KEY:?Set CODEORBIT_JWT_KEY in .env}
+      CODEORBIT_DB_URL: jdbc:postgresql://db:5432/codeorbit
+      CODEORBIT_DB_USER: codeorbit
+      CODEORBIT_DB_PASSWORD: ${CODEORBIT_DB_PASSWORD:?Set CODEORBIT_DB_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - frontend
+      - database
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 20s
+
+  db:
+    image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    environment:
+      POSTGRES_DB: codeorbit
+      POSTGRES_USER: codeorbit
+      POSTGRES_PASSWORD: ${CODEORBIT_DB_PASSWORD:?Set CODEORBIT_DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U codeorbit -d codeorbit"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+networks:
+  frontend:
+  database:
+    internal: true
+
+volumes:
+  postgres_data:
