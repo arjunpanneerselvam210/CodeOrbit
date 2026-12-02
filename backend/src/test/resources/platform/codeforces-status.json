@@ -1,0 +1,7 @@
+{"status":"OK","result":[
+  {"problem":{"contestId":4,"index":"A"},"verdict":"OK"},
+  {"problem":{"contestId":4,"index":"A"},"verdict":"WRONG_ANSWER"},
+  {"problem":{"contestId":4,"index":"A"},"verdict":"OK"},
+  {"problem":{"contestId":5,"index":"A"},"verdict":"WRONG_ANSWER"},
+  {"problem":{"problemsetName":"acmsguru","index":"100"},"verdict":"OK"}
+]}

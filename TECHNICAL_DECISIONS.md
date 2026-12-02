@@ -7,3 +7,10 @@
 - **Avatars.** The backend verifies the decoded image format and uses a generated filename. PNG, JPEG and WebP are supported up to 2 MiB and 16 megapixels. The pixel limit bounds decoding memory. Uploads are served through the authenticated owner endpoint. Replacing an avatar retires the previous file after commit.
 - **Testing.** H2 lets the default automated suite run independently. The same suite also runs against a disposable PostgreSQL database. Browser verification uses a separate account and database so the development database starts empty.
 - **Presentation.** The theme defaults to dark and persists locally. The signed-in Settings page edits private profile details. Public Profile and the remaining later-phase items show placeholders. The extension is represented by its README.
+
+## Phase 2
+
+- Connecting checks the public username and performs the first import for Codeforces and LeetCode. A missing username or unreachable public API leaves the connection form open. The other three platforms store a profile link and explicitly report unavailable data and verification.
+- `last_sync_attempt_at` enforces the cooldown even when the previous request failed. `last_synced_at` records the last successful import. A failed refresh returns the account with `connectionStatus=ERROR`, a readable reason and the previous successful counts. A cooldown violation returns HTTP 429. Account row locks serialize sync, verification and disconnect.
+- Profile verification uses a random per-connection code. Codeforces checks the first name and organization. LeetCode checks the public bio. Verification and connection status are stored independently. A profile link alone establishes no ownership.
+- Codeforces counts each contest ID and problem index once, with the problem-set name as a fallback for entries without a contest ID. Any submission counts toward attempted. An OK verdict counts toward solved. LeetCode counts come directly from the accepted-submission statistics grouped by difficulty. Missing metrics remain null. The adapters use fixed platform hosts and five-second connection and ten-second read timeouts.

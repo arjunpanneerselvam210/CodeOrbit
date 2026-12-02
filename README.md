@@ -1,6 +1,6 @@
 # CodeOrbit
 
-CodeOrbit brings a developer’s coding accounts into one profile. Phase 1 provides registration, sign-in, password recovery, a private editable profile, and the responsive application layout.
+CodeOrbit brings a developer’s coding accounts into one profile. Phase 1 provides registration, sign-in, password recovery, a private editable profile, and the responsive application layout. Phase 2 adds platform account management and imports public Codeforces and LeetCode statistics.
 
 ## Start locally
 
@@ -42,6 +42,12 @@ Use JDK 17, Node.js 22 or newer, npm, and Docker with Compose. The backend inclu
 Open [CodeOrbit](http://localhost:5173). The API runs on port 8080. Use the configured frontend hostname when opening the app because CORS matches the complete origin. To use a different API origin, set `VITE_API_URL` to its base URL ending in `/api` before starting Vite. Set `FRONTEND_URL` on the backend to match the browser origin.
 
 Register an account, open **Settings**, and edit your profile. **Forgot password?** creates a development reset link in the backend console. Open it within 30 minutes. Password changes and resets require signing in again. The extension folder is a placeholder until Phase 5.
+
+## Connect a platform
+
+Open **My Platforms → Connect platform**, pick the platform and enter the public username. A Codeforces or LeetCode connection imports the available counters immediately. To verify ownership, copy the generated code to the indicated public profile field, save it on the platform, and select **Verify now** in CodeOrbit. The account menu offers sync, verification and disconnect. A new import becomes available 15 minutes after the previous attempt.
+
+Codeforces supplies unique solved and attempted counts. LeetCode’s unofficial public GraphQL endpoint supplies solved counts by difficulty. CodeChef, GeeksforGeeks and HackerRank currently support profile links. A dash marks an unavailable statistic.
 
 ## Verification
 

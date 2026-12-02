@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Orbit } from "lucide-react";
 import AuthPage from "./pages/AuthPage";
+import MyPlatforms from "./pages/MyPlatforms";
 import Settings from "./pages/Settings";
 import { Layout, ProtectedRoute, navigation } from "./components/Layout";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -58,6 +59,8 @@ function App() {
                     element={
                       path === "settings" ? (
                         <Settings />
+                      ) : path === "platforms" ? (
+                        <MyPlatforms />
                       ) : (
                         <Placeholder title={label} />
                       )

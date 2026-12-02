@@ -1,4 +1,37 @@
-# Phase 1 completion report
+# CodeOrbit implementation status
+
+## Phase 2 completion report
+
+**1. Features implemented.** My Platforms supports account connection, public statistics, ownership challenges, sync, cooldown feedback, and confirmed disconnect. Codeforces and LeetCode have live adapters. CodeChef, GeeksforGeeks, and HackerRank have link-only adapters.
+
+**2. Files created.** The backend platform package contains the account entity, platform enum, repository, response model, service, controller, adapter interface, factory, statistics model and five adapters. Added a saved Codeforces sample and three backend test classes. The frontend adds `MyPlatforms.jsx` and `PlatformCard.jsx`.
+
+**3. Files modified.** Updated the Spring Security CORS methods, frontend routes, layout and styles, plus the four project documents.
+
+**4. Database changes.** Added `platform_accounts` with its owner foreign key, unique user/platform pair, nullable imported counts, verification fields, connection status, and sync timestamps. No data migration is required for existing users.
+
+**5. API endpoints.** Added list, connect, verify, sync and disconnect under `/api/platforms`. Private operations identify the owner from the JWT. Accessing another user’s account by ID returns 404. [Method and path reference](PROJECT_CONTEXT.md)
+
+**6. Verification results.**
+
+| Check | Result |
+| --- | --- |
+| Java 17 automated tests | All 18 passed on H2 and on PostgreSQL 16. The eight new tests cover response parsing, cooldown boundaries, challenge generation, verification, unknown accounts, schema changes, duplicate connections, ownership, disconnect and retaining counts after a failed refresh. |
+| Frontend | Reproducible npm install and production build passed. |
+| Browser UI | Desktop and mobile-sized Chrome passed for platform rows, copy, verification mismatch, sync cooldown, link-only connection, null counters, reload, disconnect confirmation and cancellation. Simulated empty and error responses exercised empty state and retry. |
+| Codeforces public API | Connecting MikeMirzayanov imported 51 unique solved and 92 attempted problems. A live sync for an existing unsynced QA connection to Petr imported 1,398 solved and 1,461 attempted. A nonexistent handle was rejected. |
+| LeetCode unofficial GraphQL | Connecting lee215 imported 709 solved, including 127 easy, 427 medium and 155 hard. A second query for global submission statistics returned the same four values. The expected response fields were present. A nonexistent username was rejected. |
+| Ownership verification | Both live profiles returned unverified with the challenge absent. The positive paths for both providers passed using mocked HTTP responses. |
+
+**7. Checks awaiting user verification.** The live positive ownership check requires someone with access to the profile to publish their code. Direct profile-page visits returned HTTP 403 in Chrome, so a visual comparison to the native solved counters remains open. Mobile tests used Chrome viewport emulation.
+
+**8. Known limitations.** Statistics depend on public upstream data. LeetCode’s endpoint is unofficial. Codeforces difficulty classes and LeetCode attempts are unavailable. The three link-only integrations cannot confirm account existence, verify ownership or import statistics.
+
+**9. Manual acceptance.** Open My Platforms, connect a Codeforces or LeetCode username you control, compare the displayed numbers with your public profile, publish the supplied code and choose Verify now. Use Sync now again after 15 minutes. Connect a link-only platform to review its unavailable fields, then try both Cancel and Disconnect in the confirmation dialog.
+
+**10. Next phase dependencies.** Phase 3 can reference the authenticated user and platform-account IDs. Submission storage, problem identity and Codeforces history import belong to that phase.
+
+## Phase 1 completion report
 
 Phase 1 is complete. The development app starts with an empty PostgreSQL database. Browser checks used a separate disposable database.
 

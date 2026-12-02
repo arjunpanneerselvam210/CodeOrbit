@@ -139,7 +139,7 @@ export function Layout() {
             )}
           </div>
         </header>
-        <main className="page" key={pathname}>
+        <main className="page" key={user.id + pathname}>
           <Outlet />
         </main>
       </div>

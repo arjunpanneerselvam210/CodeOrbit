@@ -549,3 +549,269 @@ h2 {
     padding-top: 22px;
   }
 }
+.platform-heading,
+.platform-id,
+.dialog-account,
+.modal-head,
+.modal-footer,
+.verification-code,
+.mark-stack {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.platform-heading,
+.modal-head,
+.verification-code {
+  justify-content: space-between;
+}
+.platform-heading {
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.platform-list {
+  display: grid;
+  gap: 12px;
+}
+.platform-row {
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 1.3fr) minmax(230px, 2fr) minmax(72px, 0.6fr)
+    auto 32px;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 20px;
+  border-radius: 12px;
+}
+.platform-id {
+  min-width: 0;
+}
+.platform-id h2 {
+  font-size: 16px;
+}
+.platform-id a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.platform-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  color: white;
+  background: #454258;
+}
+.platform-mark.CODEFORCES {
+  background: #293d68;
+  color: #93bafe;
+}
+.platform-mark.LEETCODE {
+  background: #4c3822;
+  color: #ffc669;
+}
+.platform-mark.GFG,
+.platform-mark.HACKERRANK {
+  background: #204738;
+  color: #77e1a7;
+}
+.platform-mark.CODECHEF {
+  background: #493834;
+  color: #f4c9ab;
+}
+.platform-metrics {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.platform-metrics dt,
+.last-sync small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.platform-metrics dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.platform-metrics abbr {
+  color: var(--muted);
+  cursor: help;
+}
+.last-sync {
+  display: grid;
+  font-size: 13px;
+}
+.platform-actions {
+  position: relative;
+}
+.platform-actions .account-menu {
+  top: 30px;
+}
+.platform-status {
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--raised);
+  color: var(--muted);
+  justify-self: start;
+}
+.platform-status.connected {
+  background: #153c2b;
+  color: #a5f0bf;
+}
+.platform-status.error,
+.platform-row-error {
+  color: var(--error);
+}
+.platform-row-error {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.platform-empty {
+  gap: 8px;
+  min-height: 270px;
+  text-align: center;
+  padding: 20px;
+}
+.platform-empty h2 {
+  color: var(--text);
+}
+.mark-stack {
+  gap: 6px;
+  margin-bottom: 13px;
+}
+.mark-stack .platform-mark {
+  width: 35px;
+  height: 35px;
+}
+.platform-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+  width: min(430px, 94vw);
+  max-height: 90dvh;
+  box-shadow: 0 24px 90px #0005;
+}
+.platform-modal::backdrop {
+  background: #070716a8;
+}
+.platform-modal form,
+.platform-modal[open] {
+  display: grid;
+  gap: 16px;
+}
+.platform-modal p {
+  overflow-wrap: anywhere;
+}
+.platform-modal select,
+.secondary,
+.verification-code {
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: var(--text);
+}
+.secondary {
+  font-weight: 550;
+}
+.modal-footer {
+  justify-content: flex-end;
+}
+.dialog-account p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.verification-code code {
+  overflow-wrap: anywhere;
+}
+.verification-code {
+  min-width: 0;
+}
+@media (max-width: 1180px) {
+  .platform-row {
+    grid-template-columns: 1fr auto auto;
+    gap: 12px;
+  }
+  .platform-id {
+    grid-column: 1;
+  }
+  .platform-status,
+  .platform-actions {
+    grid-row: 1;
+  }
+  .platform-status {
+    grid-column: 2;
+  }
+  .platform-actions {
+    grid-column: 3;
+  }
+  .platform-metrics {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-content: flex-start;
+    gap: clamp(12px, 5vw, 50px);
+  }
+  .last-sync {
+    display: flex;
+    gap: 8px;
+    grid-column: 1/-1;
+  }
+  .last-sync small {
+    align-self: center;
+  }
+}
+@media (max-width: 460px) {
+  .platform-row {
+    padding: 15px;
+    gap: 8px;
+  }
+  .platform-id {
+    gap: 8px;
+  }
+  .platform-metrics {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .platform-heading .primary {
+    margin-top: 4px;
+  }
+}
+
+.metric-legend {
+  color: var(--muted);
+}
+.metric-easy {
+  color: #226b49;
+}
+.metric-medium {
+  color: #845509;
+}
+.metric-hard {
+  color: #a53b49;
+}
+.dark .metric-easy {
+  color: #93d6aa;
+}
+.dark .metric-medium {
+  color: #efc16f;
+}
+.dark .metric-hard {
+  color: #eb929e;
+}
+.platform-metrics abbr {
+  color: var(--muted);
+}
