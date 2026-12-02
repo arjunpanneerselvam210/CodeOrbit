@@ -1,0 +1,9 @@
+# Phase 1 technical decisions
+
+- **Sessions.** Access tokens last one hour. Signed refresh tokens last seven days. Both carry a purpose claim and a fingerprint derived from the stored BCrypt hash. Changing the password invalidates existing tokens. The browser persists the session locally and shares an in-flight refresh across concurrent requests.
+- **Logout.** The browser discards the signed tokens on logout. A previously copied token can remain valid until expiry or a password change. This approach fits the three-table Phase 1 schema.
+- **Account identity.** Email addresses are trimmed and lowercased. Usernames keep the entered case and accept 3–20 ASCII letters, digits or underscores. Phone is optional at registration and editable later. BCrypt inputs are limited to 72 UTF-8 bytes.
+- **Recovery.** Links contain a random, URL-safe secret. PostgreSQL stores its SHA-256 hash. The development backend writes the link to its console. Its 30-minute lifetime and transactional consumption apply across repeated requests. The forgot-password response is the same for registered and unknown addresses.
+- **Avatars.** The backend verifies the decoded image format and uses a generated filename. PNG, JPEG and WebP are supported up to 2 MiB and 16 megapixels. The pixel limit bounds decoding memory. Uploads are served through the authenticated owner endpoint. Replacing an avatar retires the previous file after commit.
+- **Testing.** H2 lets the default automated suite run independently. The same suite also runs against a disposable PostgreSQL database. Browser verification uses a separate account and database so the development database starts empty.
+- **Presentation.** The theme defaults to dark and persists locally. The signed-in Settings page edits private profile details. Public Profile and the remaining later-phase items show placeholders. The extension is represented by its README.
