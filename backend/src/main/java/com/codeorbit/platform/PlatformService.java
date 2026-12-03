@@ -58,9 +58,7 @@ public class PlatformService {
         PlatformAccount account = owned(user, id);
         if (!account.getPlatform().supportsImport())
             throw new ResponseStatusException(BAD_REQUEST, "Automatic statistics import is unavailable for this platform.");
-        long minutes = remainingMinutes(account.getLastSyncAttemptAt(), Instant.now());
-        if (minutes > 0) throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                "Sync available in " + minutes + (minutes == 1 ? " minute." : " minutes."));
+        checkCooldown(account);
         try {
             importStats(account);
         } catch (ResponseStatusException e) {
@@ -68,6 +66,21 @@ public class PlatformService {
             account.setLastError(e.getReason());
         }
         return AccountView.from(account);
+    }
+
+    public String beginHistoryImport(long owner, long id) {
+        PlatformAccount account = owned(owner, id);
+        if (account.getPlatform() != Platform.CODEFORCES)
+            throw new ResponseStatusException(BAD_REQUEST, "History import is available for Codeforces.");
+        checkCooldown(account);
+        account.setLastSyncAttemptAt(Instant.now());
+        return account.getPlatformUsername();
+    }
+
+    private static void checkCooldown(PlatformAccount account) {
+        long minutes = remainingMinutes(account.getLastSyncAttemptAt(), Instant.now());
+        if (minutes > 0) throw new ResponseStatusException(TOO_MANY_REQUESTS,
+                "Sync available in " + minutes + (minutes == 1 ? " minute." : " minutes."));
     }
 
     private void importStats(PlatformAccount account) {

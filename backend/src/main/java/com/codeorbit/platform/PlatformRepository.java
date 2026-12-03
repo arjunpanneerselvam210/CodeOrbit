@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.*;
 
 public interface PlatformRepository extends JpaRepository<PlatformAccount,Long> {
     List<PlatformAccount> findByUserIdOrderById(long userId, Pageable page);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<PlatformAccount> findByUserIdAndPlatform(long userId, Platform platform);
     boolean existsByUserIdAndPlatform(long userId, Platform platform);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<PlatformAccount> findByIdAndUserId(long id, long userId);

@@ -16,9 +16,11 @@ public class PlatformAdapterFactory {
         return builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(10)).build();
     }
 
+    public CodeforcesAdapter codeforces() { return new CodeforcesAdapter(http); }
+
     public PlatformAdapter forPlatform(Platform platform) {
         return switch (platform) {
-            case CODEFORCES -> new CodeforcesAdapter(http);
+            case CODEFORCES -> codeforces();
             case LEETCODE -> new LeetCodeAdapter(http);
             case GFG -> new GfgAdapter();
             case HACKERRANK -> new HackerRankAdapter();

@@ -106,6 +106,17 @@ export default function MyPlatforms() {
     });
   }
   function action(type, account) {
+    if (type === "import") {
+      run(async () => {
+        const { data } = await api.post(
+          "/platforms/" + account.id + "/import-submissions",
+        );
+        notify(
+          `Imported ${data.imported} · Already saved ${data.duplicates} · Skipped ${data.skipped}`,
+        );
+      });
+      return;
+    }
     if (type !== "sync") {
       edit(type, account);
       return;

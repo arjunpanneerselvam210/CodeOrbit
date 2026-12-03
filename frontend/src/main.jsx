@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Orbit } from "lucide-react";
 import AuthPage from "./pages/AuthPage";
 import MyPlatforms from "./pages/MyPlatforms";
+import Submissions from "./pages/Submissions";
 import Settings from "./pages/Settings";
 import { Layout, ProtectedRoute, navigation } from "./components/Layout";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -61,6 +62,8 @@ function App() {
                         <Settings />
                       ) : path === "platforms" ? (
                         <MyPlatforms />
+                      ) : path === "submissions" ? (
+                        <Submissions />
                       ) : (
                         <Placeholder title={label} />
                       )

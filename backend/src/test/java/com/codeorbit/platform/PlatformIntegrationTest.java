@@ -105,6 +105,30 @@ class PlatformIntegrationTest {
         send(post(PATH+"/"+id+"/sync"),owner).andExpect(status().isTooManyRequests());
     }
 
+    @Test void importsRecentCodeforcesSubmissionsTwiceAndPreservesHistoryOnDisconnect() throws Exception {
+        profile(""); history();
+        long id = body(connect("CODEFORCES")).get("id").asLong();
+        String base = PATH+"/"+id;
+        String path = base+"/import-submissions";
+        send(post(path), user()).andExpect(status().isNotFound());
+        send(post(path), owner).andExpect(status().isTooManyRequests());
+        for (int i = 0; i < 2; i++) {
+            upstream.reset();
+            allowSync(id);
+            reply("https://codeforces.com/api/user.status?handle=sample&from=1&count=50", """
+                    {"status":"OK","result":[{"id":246,"verdict":"OK","programmingLanguage":"Java",
+                    "creationTimeSeconds":1700000000,"problem":{"contestId":4,"index":"A","name":"Watermelon","tags":["dp"]}},
+                    {"id":247,"verdict":"TESTING"}]}
+                    """);
+            send(post(path), owner).andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(1-i))
+                    .andExpect(jsonPath("$.duplicates").value(i)).andExpect(jsonPath("$.skipped").value(1));
+        }
+        send(delete(base),owner).andExpect(status().isNoContent());
+        var list = body(send(get("/api/submissions").param("topic","Dynamic Programming"),owner));
+        assertThat(list.get("totalItems").asInt()).isOne();
+        send(get("/api/submissions/"+list.at("/items/0/id").asLong()),owner).andExpect(jsonPath("$.sourceCode").isEmpty());
+    }
+
     @Test void duplicateOwnershipAndDisconnect() throws Exception {
         var account = body(connect("GFG").andExpect(status().isCreated()).andExpect(jsonPath("$.importedTotal").isEmpty()));
         connect("GFG").andExpect(status().isConflict());

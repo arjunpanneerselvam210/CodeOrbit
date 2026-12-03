@@ -9,6 +9,7 @@ import {
   ExternalLink,
   ShieldCheck,
   RefreshCw,
+  Download,
   Unlink,
 } from "lucide-react";
 
@@ -131,6 +132,12 @@ export default function PlatformCard({ account: a, onAction, busy }) {
               <RefreshCw size={15} />
               Sync now
             </button>
+            {a.platform === "CODEFORCES" && (
+              <button onClick={() => action("import")}>
+                <Download size={15} />
+                Import submissions
+              </button>
+            )}
             <button onClick={() => action("verify")}>
               <ShieldCheck size={15} />
               Verify

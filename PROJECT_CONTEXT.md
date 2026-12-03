@@ -4,9 +4,9 @@ The product will unify coding profiles, analytics and accepted-solution sync acr
 
 ## Architecture
 
-The React 18 frontend uses Vite, JavaScript, React Router, Tailwind, Lucide icons and Axios. Auth and theme are the two React contexts. Protected routes share the nine-item sidebar, top bar and account menu. The sign-in, registration, recovery and profile screens use the supplied dark indigo design references. My Platforms manages linked accounts. The dashboard and future navigation destinations have placeholders.
+The React 18 frontend uses Vite, JavaScript, React Router, Tailwind, Lucide icons and Axios. Auth and theme are the two React contexts. Protected routes share the nine-item sidebar, top bar and account menu. The sign-in, registration, recovery and profile screens use the supplied dark indigo design references. My Platforms manages linked accounts. Submissions shows private, searchable history. The dashboard and future navigation destinations have placeholders.
 
-The Java 17 and Spring Boot 3 backend uses controllers, services and JPA repositories organized under `auth`, `user`, `config` `common` and `platform`. Spring Security validates bearer access tokens. Controllers obtain the private resource owner from the authenticated principal. The error body contains `timestamp`, `status` and `message`. Validation failures include field names.
+The Java 17 and Spring Boot 3 backend uses controllers, services and JPA repositories organized under `auth`, `user`, `config`, `common`, `platform`, `problem`, `submission` and `activity`. Spring Security validates bearer access tokens. Controllers obtain the private resource owner from the authenticated principal. The error body contains `timestamp`, `status` and `message`. Validation failures include field names.
 
 ## PostgreSQL relationships
 
@@ -16,6 +16,11 @@ The Java 17 and Spring Boot 3 backend uses controllers, services and JPA reposit
 | `user_profiles` | Each user receives one profile in the registration transaction. A unique, required foreign key enforces one profile per user. Stores bio, avatar filename, links and portfolio visibility defaults. |
 | `password_reset_tokens` | A user can request multiple time-limited links. Stores token hash, expiration and used flag. A successful password change invalidates outstanding links. |
 | `platform_accounts` | Each user can link one username per platform. The required user foreign key and unique user/platform pair enforce ownership and uniqueness. Stores a challenge code, verification and connection status, nullable imported counts, latest attempt time, successful import time and error. |
+| `problems` | One shared row per platform and platform problem ID. |
+| `topics`, `problem_topics` | Seventeen seeded topic names. A problem can have several topics through the join table. |
+| `submissions` | One event per user, platform and external submission ID. References a problem and optionally a platform account. Source code and hash are nullable for imports. Disconnecting sets the account reference to null. |
+| `user_problems` | One row per user and solved problem, with the earliest known acceptance time. |
+| `daily_activities` | One row per user, local calendar day and platform, holding accepted and unsuccessful attempt counts. |
 
 Development uses Hibernate schema updates. Phone and email are private. The profile API never returns password hashes. There are no seeded dashboard metrics.
 
@@ -38,5 +43,12 @@ Development uses Hibernate schema updates. Phone and email are private. The prof
 | POST | `/api/platforms/{id}/verify` | Check the public profile for the account’s challenge. |
 | POST | `/api/platforms/{id}/sync` | Refresh imported statistics or return remaining cooldown minutes. |
 | DELETE | `/api/platforms/{id}` | Remove the owner’s connection. |
+| POST | `/api/submissions` | Store an event. Return 201 when created or 200 on replay, with `submission`, `duplicate` and `newUniqueProblem`. |
+| GET | `/api/submissions` | Owner history. Filters include `search`, `platform`, `status`, `difficulty`, `language`, `topic`, `from` and `to`. Dates are inclusive ISO calendar dates. Sort by `date`, `problem` or `platform` with `direction=asc` or `desc`. Default page 0, size 20, maximum size 100. Returns `items`, `page`, `size`, `totalItems`, `totalPages`. |
+| GET | `/api/submissions/filter-options` | Return the owner’s distinct languages and seeded topic names for the history filters. |
+| GET | `/api/submissions/{id}` | Return submission metadata and private source code to its owner. A different owner receives 404. |
+| POST | `/api/platforms/{id}/import-submissions` | Import recent Codeforces history for an owned connection. Returns counts for imported, duplicate and skipped entries. |
+
+A direct submission requires `platform`, `platformProblemId`, `title`, `problemUrl`, `externalSubmissionId`, `language`, `status` and nonblank `sourceCode`. Optional fields are `difficulty`, `topics`, `approachNote` and `submittedAt` (ISO instant, defaults to now). For example, Codeforces contest 4 problem A uses `platformProblemId="4A"`. Use the platform’s submission ID for `externalSubmissionId`.
 
 Private routes require an access JWT in the Authorization header. JSON fields use camelCase. Dates are stored as instants. Environment variables provide secrets and connection settings. The extension has its own top-level directory for Phase 5.

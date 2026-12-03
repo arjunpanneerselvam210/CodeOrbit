@@ -1,5 +1,35 @@
 # CodeOrbit implementation status
 
+## Phase 3 completion report
+
+**1. Features implemented.** Authenticated submission ingestion, duplicate protection, topic mapping, unique solves, daily counts, owner-only detail and searchable history. My Platforms can import recent Codeforces submissions. A development flag enables a manual entry form.
+
+**2. Files created.** Added the backend `problem`, `submission` and `activity` packages with entities, the topic seed, ingestion and history services, the history controller and Codeforces importer. Added submission unit and integration test classes. The frontend adds `Submissions.jsx` and `TestSubmissionForm.jsx`.
+
+**3. Files modified.** Updated the platform controller, service, repository and Codeforces adapter/factory, the platform integration tests, frontend routing, My Platforms actions, platform card, styles and the four project documents.
+
+**4. Database changes.** Added `problems`, `topics`, `problem_topics`, `submissions`, `user_problems` and `daily_activities`. Startup seeds the 17 topic names. Deleting a linked platform preserves all submission history.
+
+**5. API endpoints.** Added create, list, detail and filter-options routes under `/api/submissions` and the Codeforces `import-submissions` action under `/api/platforms/{id}`. [Request fields, responses and filters](PROJECT_CONTEXT.md)
+
+**6. Tests run.**
+
+| Check | Observed result |
+| --- | --- |
+| Java 17 Maven verification | All 25 tests passed on H2 and PostgreSQL 16, including all 18 prior tests. |
+| New backend coverage | Hash normalization, timezone boundaries, verdict/tag mapping, repeat and concurrent submissions, cross-user problem creation, earliest acceptance, exact counters, invalid inputs, private source, filtering, paging and repeat imports. |
+| Chrome using the dev form | Four submissions and one replay produced four rows, two unique solves, three accepted events and one unsuccessful attempt. Checked the database directly. Search, status/topic filters, sorting, reload and mobile-width layout passed. |
+| Production frontend | Vite build passed. Chrome confirmed the dev form was absent even with its flag set during the production build. Tested both pagination directions, inclusive date filters and recovery from a simulated failed history request. |
+| Live Codeforces | The final build imported 50 public submissions for Petr using a disposable CodeOrbit account with an eligible test connection. Checked pagination, immediate cooldown, and retention after disconnect. Replaying the same public response was tested with mocked HTTP. |
+
+**7. Verification limits.** Browser coverage used Chrome on desktop and an emulated mobile viewport. Live import tested one page of recent history. The backend integration suite checked concurrent requests and isolation on both supported test databases.
+
+**8. Known limitations.** Codeforces public history omits source. The importer handles the most recent 50 entries with final verdicts available in that window. Replaying an imported ID preserves the metadata-only record. Dashboard, heatmap and GitHub UI integrations remain scheduled for later phases.
+
+**9. Manual acceptance.** Use the dev form on a test account to post an accepted solution, repeat its external ID, and submit a different verdict with a new ID. Check history, search, filters and dates. For an existing eligible Codeforces connection, choose **Import submissions** in its action menu. [Local setup and dev flag](README.md)
+
+**10. Next phase dependencies.** Phase 4 can consume the owner’s submission ID, normalized code hash, source, language, problem URL and approach note. Code-bearing accepted submissions provide the input for GitHub synchronization.
+
 ## Phase 2 completion report
 
 **1. Features implemented.** My Platforms supports account connection, public statistics, ownership challenges, sync, cooldown feedback, and confirmed disconnect. Codeforces and LeetCode have live adapters. CodeChef, GeeksforGeeks, and HackerRank have link-only adapters.

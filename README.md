@@ -49,6 +49,14 @@ Open **My Platforms → Connect platform**, pick the platform and enter the publ
 
 Codeforces supplies unique solved and attempted counts. LeetCode’s unofficial public GraphQL endpoint supplies solved counts by difficulty. CodeChef, GeeksforGeeks and HackerRank currently support profile links. A dash marks an unavailable statistic.
 
+## Submission history
+
+Open **Submissions** to search titles, filter attempts, sort by date, platform or problem, and page through the results. Dates use the timezone in Settings.
+
+For a linked Codeforces account, open **My Platforms → Actions → Import submissions**. The import reads up to 50 recent entries. Connect, statistics sync and history import share a 15-minute account cooldown. Imported history survives disconnecting the platform.
+
+To use the manual entry form locally, run `VITE_ENABLE_TEST_SUBMISSIONS=true npm run dev` from `frontend/`. The form writes real records to the configured backend, so use a test account. The default development configuration and the production build hide the form.
+
 ## Verification
 
 From `backend/`, run `./mvnw clean verify` with JDK 17. The default tests use an isolated H2 database. To run the same suite against PostgreSQL, point `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` at a dedicated disposable database before running the tests. The test configuration creates and drops its schema.

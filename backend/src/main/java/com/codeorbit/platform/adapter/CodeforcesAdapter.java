@@ -19,6 +19,10 @@ public class CodeforcesAdapter implements PlatformAdapter {
         return counts(submissions, Platform.CODEFORCES.profileUrl(handle));
     }
 
+    public JsonNode recentSubmissions(String username) {
+        return result("user.status?handle={user}&from=1&count=50", username);
+    }
+
     static PlatformStats counts(JsonNode submissions, String url) {
         Set<String> attempted = new HashSet<>();
         Set<String> solved = new HashSet<>();

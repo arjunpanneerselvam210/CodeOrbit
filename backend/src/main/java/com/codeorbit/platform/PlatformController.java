@@ -1,5 +1,6 @@
 package com.codeorbit.platform;
 
+import com.codeorbit.submission.CodeforcesImport;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;
@@ -11,7 +12,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/platforms")
 public class PlatformController {
     private final PlatformService service;
-    public PlatformController(PlatformService service) { this.service = service; }
+    private final CodeforcesImport history;
+    public PlatformController(PlatformService service, CodeforcesImport history) {
+        this.service = service;
+        this.history = history;
+    }
+
+    @PostMapping("/{id}/import-submissions")
+    CodeforcesImport.Result importHistory(@AuthenticationPrincipal Long owner, @PathVariable long id) {
+        return history.run(owner, id);
+    }
 
     public record Connect(@NotNull Platform platform, @NotBlank @Size(max=100)
             @Pattern(regexp="(?!\\.{1,2}$)[A-Za-z0-9_.-]+", message="Enter a username, without a URL or spaces.") String username) {}

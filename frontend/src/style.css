@@ -815,3 +815,149 @@ h2 {
 .platform-metrics abbr {
   color: var(--muted);
 }
+.submission-panel {
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.submission-controls {
+  display: grid;
+  gap: 15px;
+  padding: 20px;
+}
+.submission-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  max-width: 440px;
+  background: var(--bg);
+}
+.submission-search input {
+  background: transparent;
+  width: 100%;
+  color: var(--text);
+}
+.submission-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
+}
+.submission-panel select,
+.submission-panel input[type="date"],
+.test-submission select {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px;
+  color: var(--text);
+}
+.submission-filters label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.clear-filters {
+  justify-self: start;
+  color: var(--accent);
+  font-size: 13px;
+}
+.history-scroll {
+  overflow-x: auto;
+}
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+.history-table th,
+.history-table td {
+  padding: 13px 12px;
+  border-top: 1px solid var(--border);
+}
+.history-table th {
+  background: var(--raised);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.history-table th button,
+.history-platform,
+.history-pager,
+.history-pager label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.history-table td a svg {
+  display: inline;
+}
+.history-platform .platform-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.history-platform svg {
+  width: 16px;
+}
+.history-platform,
+.history-verdict {
+  white-space: nowrap;
+}
+.history-verdict {
+  background: var(--raised);
+  border-radius: 12px;
+  padding: 3px 8px;
+}
+.history-verdict.accepted {
+  color: #a8f0ca;
+  background: #1b4934;
+}
+.history-note {
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+.history-table td {
+  overflow-wrap: anywhere;
+}
+.history-empty {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.history-empty h2 {
+  color: var(--text);
+  font-size: 18px;
+}
+.history-pager {
+  padding: 12px 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.history-pager > span:first-child {
+  margin-right: auto;
+}
+.history-pager button {
+  padding: 5px;
+}
+.history-pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.test-submission {
+  margin-bottom: 16px;
+}
+.test-submission summary {
+  cursor: pointer;
+  font-weight: 600;
+}
