@@ -68,3 +68,11 @@ From `frontend/`, run `npm ci && npm run build`. The verification results and br
 PostgreSQL uses the Compose named volume. Avatars are stored in the backend working directory under `uploads/`. Set `UPLOAD_DIR` to choose another directory. Stop the application processes with Ctrl+C and use `docker compose stop` to stop the database while retaining its data.
 
 See [Project context](PROJECT_CONTEXT.md) for the API and data model, and [Technical decisions](TECHNICAL_DECISIONS.md) for authentication and upload behavior.
+
+## GitHub OAuth and solution sync
+
+Create a GitHub OAuth App in GitHub settings. Set its homepage to `http://localhost:5173` and authorization callback URL to `http://localhost:8080/api/github/callback`. Add its client ID and client secret to the root `.env` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Set `GITHUB_CALLBACK_URL` to the callback URL and generate a separate AES key with `openssl rand -base64 32`, then put that value in `GITHUB_ENCRYPTION_KEY`. Keep the same encryption key across restarts and back it up securely. Restart the backend after changing the environment.
+
+On the GitHub Sync page, connect your GitHub account and authorize the requested `repo` scope. CodeOrbit selects an existing writable `CodeOrbit` repository or creates a private one. You can select another writable repository or create a public or private repository from the page. An accepted submission with source code syncs automatically when Auto Sync is enabled. History shows failures and lets you retry. When a different solution already exists in the same language, the history row offers Keep both, Replace, or Skip.
+
+To sync a saved accepted submission manually, send `POST /api/github/sync/{submissionId}` with an optional JSON body such as `{"conflictAction":"KEEP_BOTH"}`. Allowed actions are `KEEP_BOTH`, `REPLACE`, and `SKIP`. GitHub credentials are needed for a real account test.

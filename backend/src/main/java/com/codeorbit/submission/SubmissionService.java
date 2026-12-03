@@ -98,7 +98,7 @@ public class SubmissionService {
         return row;
     }
 
-    static String hash(String source) {
+    public static String hash(String source) {
         String normalized = source.lines().map(String::stripTrailing).collect(Collectors.joining("\n")).stripTrailing();
         return JwtUtil.hash(normalized);
     }

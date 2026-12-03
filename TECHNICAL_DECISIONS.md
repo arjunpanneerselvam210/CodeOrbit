@@ -24,3 +24,10 @@
 - History uses a parameterized JPQL projection, a sort allowlist, and submission ID as a pagination tie-breaker. Source is available only in the owner’s detail response.
 - Codeforces import reads the latest 50 submissions and shares the existing statistics cooldown. Each completed event uses the regular write logic in its own transaction. A later retry can finish after a partial import. Entries awaiting a verdict are skipped. Imported rows have null code, hash and difficulty. Unknown tags are ignored, and unrecognized final verdicts map to OTHER.
 - A metadata-only event and a later code-bearing replay have the same identity. Phase 3 leaves that event unchanged. Future source enrichment for an already imported event will need an explicit policy.
+
+## Phase 4
+
+- GitHub OAuth state uses a signed, purpose-specific JWT with a random ID and a ten-minute expiry. A hashed, one-use state row prevents callback replay. Existing password changes invalidate outstanding state.
+- Tokens use AES-256-GCM with a fresh nonce. A separate environment key is required and is never returned to the frontend.
+- A sync record retains the selected repository and the chosen path. A successful source write is recorded before README retry handling. README entries contain a submission marker so retries preserve earlier notes and avoid duplicate sections.
+- The sync history keeps repository metadata after GitHub disconnect. An explicit reconnect and repository selection are required to retry disconnected records.

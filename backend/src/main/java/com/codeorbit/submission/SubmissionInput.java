@@ -14,7 +14,14 @@ public record SubmissionInput(@NotNull Platform platform,
         @Size(max=50) List<@NotBlank @Size(max=100) String> topics,
         @NotBlank @Size(max=100) String language, @NotNull Verdict status,
         @Size(max=1000000) String sourceCode, @Size(max=10000) String approachNote,
-        @NotBlank @Size(max=255) String externalSubmissionId, @PastOrPresent Instant submittedAt) {
+        @NotBlank @Size(max=255) String externalSubmissionId, @PastOrPresent Instant submittedAt,
+        com.codeorbit.github.GithubSyncService.Action conflictAction) {
+    public SubmissionInput(Platform platform, String platformProblemId, String title, Difficulty difficulty,
+            String problemUrl, List<String> topics, String language, Verdict status, String sourceCode,
+            String approachNote, String externalSubmissionId, Instant submittedAt) {
+        this(platform, platformProblemId, title, difficulty, problemUrl, topics, language, status, sourceCode,
+                approachNote, externalSubmissionId, submittedAt, null);
+    }
     // PostgreSQL text columns cannot store a NUL character.
     @JsonIgnore
     @AssertTrue(message="Text fields cannot contain a NUL character")

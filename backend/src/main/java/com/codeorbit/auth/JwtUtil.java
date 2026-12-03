@@ -20,7 +20,7 @@ public class JwtUtil {
 
     public String issue(User user, String purpose, Duration lifetime) {
         Instant now = Instant.now();
-        return Jwts.builder().subject(user.getId().toString()).claim("purpose", purpose)
+        return Jwts.builder().id(UUID.randomUUID().toString()).subject(user.getId().toString()).claim("purpose", purpose)
                 .claim("credential", hash(user.getPasswordHash())).issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(lifetime))).signWith(key).compact();
     }

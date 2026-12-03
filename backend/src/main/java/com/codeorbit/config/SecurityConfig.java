@@ -21,7 +21,7 @@ public class SecurityConfig {
     @Bean SecurityFilterChain security(HttpSecurity http, TokenService tokens, ObjectMapper json) throws Exception {
         return http.csrf(csrf -> csrf.disable()).cors(cors -> {})
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.requestMatchers("/api/auth/**", "/api/users/*/public").permitAll()
+                .authorizeHttpRequests(a -> a.requestMatchers("/api/auth/**", "/api/users/*/public", "/api/github/callback").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint((req,res,ex) -> {
                     res.setStatus(401);

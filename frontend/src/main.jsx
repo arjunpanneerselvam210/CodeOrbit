@@ -5,6 +5,7 @@ import { Orbit } from "lucide-react";
 import AuthPage from "./pages/AuthPage";
 import MyPlatforms from "./pages/MyPlatforms";
 import Submissions from "./pages/Submissions";
+import GithubSync from "./pages/GithubSync";
 import Settings from "./pages/Settings";
 import { Layout, ProtectedRoute, navigation } from "./components/Layout";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -64,6 +65,8 @@ function App() {
                         <MyPlatforms />
                       ) : path === "submissions" ? (
                         <Submissions />
+                      ) : path === "github" ? (
+                        <GithubSync />
                       ) : (
                         <Placeholder title={label} />
                       )

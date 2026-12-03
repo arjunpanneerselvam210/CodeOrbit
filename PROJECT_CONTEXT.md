@@ -52,3 +52,9 @@ Development uses Hibernate schema updates. Phone and email are private. The prof
 A direct submission requires `platform`, `platformProblemId`, `title`, `problemUrl`, `externalSubmissionId`, `language`, `status` and nonblank `sourceCode`. Optional fields are `difficulty`, `topics`, `approachNote` and `submittedAt` (ISO instant, defaults to now). For example, Codeforces contest 4 problem A uses `platformProblemId="4A"`. Use the platform’s submission ID for `externalSubmissionId`.
 
 Private routes require an access JWT in the Authorization header. JSON fields use camelCase. Dates are stored as instants. Environment variables provide secrets and connection settings. The extension has its own top-level directory for Phase 5.
+
+## GitHub integration
+
+Phase 4 adds `github_accounts`, `github_repositories`, `github_sync_records`, and short-lived `github_oauth_states`. Credentials are AES-GCM encrypted. The one-time OAuth state expires in ten minutes. Sync records link a submission to its repository and remain after account disconnect.
+
+The GitHub API exposes `GET /api/github/connect`, the OAuth callback, `GET /api/github/status`, `PUT /api/github/settings`, `DELETE /api/github/disconnect`, `GET /api/github/repositories`, `POST /api/github/repository`, `POST /api/github/sync/{submissionId}`, `GET /api/github/sync-history`, `GET /api/github/summary`, and `POST /api/github/sync/{syncId}/retry`. Authenticated submission responses include an optional `sync` object. History rows expose sync status and commit links without source code.

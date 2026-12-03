@@ -1,5 +1,27 @@
 # CodeOrbit implementation status
 
+## Phase 4 completion report
+
+**1. Features implemented.** GitHub OAuth connection with one-use state and encrypted tokens, writable repository selection and creation, accepted-solution sync, README notes, conflict choices, status history, retry, and the GitHub Sync page. Submission history shows sync status and commit links.
+
+**2. Files created.** Added the backend `github` package with entities, stores, OAuth/account service, GitHub HTTP client, path builder, encryption, sync service and controller. Added GitHub utility, OAuth and sync integration tests. Added `frontend/src/pages/GithubSync.jsx`.
+
+**3. Files modified.** Updated JWT issuance, security callback access, submission request and response handling, settings, frontend routes, submission history, styles, environment example and project documents.
+
+**4. Database changes.** Added `github_accounts`, `github_repositories`, `github_sync_records` and `github_oauth_states`. Disconnect removes the stored GitHub token while retaining repository metadata and sync history.
+
+**5. API endpoints.** Added GitHub connect, callback, status, settings, disconnect, repository list/select/create, sync, summary, history and retry. Submission responses include a sync result. [Route details](PROJECT_CONTEXT.md)
+
+**6. Tests run.** Java 17 verification passed 34 tests on PostgreSQL 16, including the prior regression suite. The GitHub tests cover path names and suffixes, AES-GCM tampering, signed state expiry and replay, user ownership, file and README creation, same-code skip, conflict, keep both, replace, skip and retry after README failure. The frontend production build passed. Chrome checks covered the disconnected state and OAuth configuration error, plus a mocked connected account, conflict choice and mobile viewport.
+
+**7. Not tested.** A real GitHub OAuth flow and writes to an actual repository were not tested because OAuth App credentials and a GitHub test account were not provided. Browser testing used Chrome and a mobile-sized viewport.
+
+**8. Known limitations.** Imported Codeforces submissions without source cannot be pushed. As recorded in Phase 3, a later replay of the same imported event does not enrich its missing source. A retry after reconnect requires the original repository to be selected. GitHub scope grants repository access as described in setup.
+
+**9. Manual acceptance.** Configure a GitHub OAuth App and encryption key using [README](README.md). Connect a test account, submit an accepted solution, inspect its solution file, README and commit in GitHub, then exercise duplicate and conflict choices. Revoke the GitHub authorization and retry a sync to check the failure message.
+
+**10. Next phase dependencies.** The extension can use the submission sync response, conflict action and retry endpoints. Its host-page selectors and real platform tests remain Phase 5 work.
+
 ## Phase 3 completion report
 
 **1. Features implemented.** Authenticated submission ingestion, duplicate protection, topic mapping, unique solves, daily counts, owner-only detail and searchable history. My Platforms can import recent Codeforces submissions. A development flag enables a manual entry form.

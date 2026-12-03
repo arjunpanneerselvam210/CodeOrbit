@@ -280,8 +280,8 @@ export default function Submissions() {
                           {formatDate.format(new Date(s.submittedAt))}
                         </time>
                       </td>
-                      <td aria-label="GitHub status unavailable">—</td>
-                      <td />
+                      <td>{s.syncStatus || "—"}</td>
+                      <td>{s.commitUrl ? <a href={s.commitUrl} target="_blank" rel="noreferrer">View <ExternalLink size={12}/></a> : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
