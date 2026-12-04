@@ -1,4 +1,65 @@
+# HackerRank badge progress
+
+My Platforms can request public HackerRank badge progress on demand. Values are shown per badge and are not summed into an overall solved total. Owner checks and malformed-response handling are covered by automated tests. A live check on the connected account displayed Problem Solving: 1 solved after correcting a PostgreSQL transaction error.
+
+# Codeforces history import update
+
+Import reads the public API history instead of only the newest 50 submissions, with a 10,000-submission safety limit and an explicit truncation warning. A live import returned one already-saved submission. Public API results may still omit private or group activity and do not include source code.
+
+# HackerRank verification update
+
+Ownership verification reads the public HackerRank profile and checks its verification challenge. Automated positive, negative, mismatch and ownership checks passed; a live missing-code check passed. The live positive ownership check passed for the connected account. Historical solved statistics remain unavailable.
+
+# Phase 9 verification
+
+Core social profile and privacy features are implemented and verified. Automated privacy/follow tests and a disposable PostgreSQL startup test were run. A three-account browser flow, real social push delivery, phone-width chart check, and migration rehearsal against a copied database passed. Every hidden section was tested through the backend; the browser walkthrough covered representative combinations. Legacy visibility columns remain for migration compatibility.
+
+# Phase 8 progress
+
+Implemented opt-in public portfolio, private owner preview, visibility controls, public avatar access, and fail-closed public GitHub solution links. Added PostgreSQL `schema.sql` and validation; startup was verified on an empty temporary PostgreSQL database and on its second startup. Added Dockerfiles, Compose configuration, CI and deployment/limitations documentation. The public/private payload and public-repository checks have integration tests. Earlier phase reports below are historical and may be superseded by later work.
+
+Outstanding: full Docker image build and clean-clone end-to-end flow require Docker access, and all-page phone-width review and live scheduled reminder testing are not yet complete. HackerRank profile verification and historical statistics remain pending. The user has requested CodeChef features be removed later, not in this phase. Public profile remains private unless its owner enables it.
+
+## HackerRank extension progress
+
+Implemented provisional HackerRank practice capture. The Monaco model was unavailable in the live page, so the extension observes the current challenge submission request to recover its source, then waits for an accepted result. A C++ solution was captured, pushed to CodeOrbit-test and verified in GitHub. Node extension tests pass. Other languages, failures, duplicate/conflict cases and other HackerRank page layouts remain to be tested.
+
+## CodeChef extension progress
+
+Implemented CodeChef practice-page capture. A Java accepted solution was captured and saved; GitHub initially rejected its expired authorization, then the connection was renewed, the original CodeOrbit-test repository was reselected, and retry succeeded. The committed source was verified. Node tests pass. Other CodeChef page types, languages, conflicts and failure cases require live verification.
+
+## GeeksforGeeks extension progress
+
+Implemented provisional capture for accepted GeeksforGeeks problem submissions. A live C submission was accepted, captured and pushed to the connected GitHub repository; the committed source was inspected. Node extension tests passed. Other languages, duplicate/conflict cases, rejected submissions and unusual editor states still need live verification. CodeChef and HackerRank capture remain unimplemented.
+
+## Phase 7 progress
+
+Implemented goals, reminder settings and the local-time reminder scheduler, in-app notifications and bell, push subscriptions, a service worker, VAPID configuration and GitHub sync-failure alerts. Reminders default to disabled. The optional weekly summary was omitted. Automated tests cover ownership, reminder deduplication, accepted-activity suppression and expired-subscription cleanup. Chrome notification permission and subscription were enabled, and Google accepted a live test push after switching to AES128GCM. Display of the desktop notification has not been independently confirmed; a live scheduled reminder test remains outstanding.
+
+## Codeforces profile count update
+
+Implemented separate signed-in Codeforces profile total capture through the extension, restricted to the matching verified connection. The public API count and tracked submissions remain separate. Unit and integration tests pass. Live verification confirmed that the connected profile total of 39 appears separately from the public API count.
+
 # CodeOrbit implementation status
+
+## Phase 6 progress
+
+Dashboard, analytics, tracked-activity heatmap, and streak endpoints have been implemented. The dashboard keeps imported platform counts separate from unique problems tracked by CodeOrbit. Analytics support platform and 6/12-month filters; the heatmap uses accepted activity, with platform, year and month filters. Streaks use distinct accepted activity dates in the account timezone and recalculate after accepted submissions and nightly.
+
+The frontend production build and backend suite passed. Browser checks on the existing account covered dashboard totals, language analytics, the heatmap, and light/dark themes. An isolated test account verified the empty dashboard, refresh after an accepted event without page reload, and heatmap date/platform tooltip text. The Codeforces public API returns no submissions for this account; the separate verified-profile total is 39. Historical LeetCode captures now use the timestamp displayed in the browser. The user’s existing test event was replayed and verified on December 2 in the activity heatmap without creating a duplicate.
+
+
+## Phase 5 first-stage report
+
+**In progress.** The MV3 extension includes a sign-in popup, session refresh, settings, GitHub status, background-only API requests, duplicate guard, Shadow DOM dialogs, conflict choices, toast messages and retry. Provisional Codeforces and LeetCode scripts inspect accepted submission detail pages. The other three platforms await the user's testing and instruction to continue.
+
+**Backend changes.** Added a configurable single extension CORS origin, skipAutoSync for saved-but-not-pushed submissions, and one-time source enrichment for a matching metadata-only Codeforces import. Existing submission counts are preserved.
+
+**Checks.** Six synthetic Node tests passed for message handling, fallback IDs, event guard, result messages and accepted/owner checks using fixture DOM objects. The PostgreSQL backend suite passed. A Chromium run loaded the unpacked extension and rendered the logged-out popup. Full popup sign-in automation did not complete in the available test browser.
+
+**Live-page check.** LeetCode standalone submission detail selectors were updated against an authenticated accepted submission; automated fixture tests pass. The extension itself and GitHub push have not yet been verified end to end in the signed-in browser. A Codeforces gym submission returned “You are not allowed to view the contest,” so its source and selectors remain unverified. Detection from the problem editor is not yet verified.
+
+**Next.** Use the checklist in [extension README](chrome-extension/README.md), share test results and redacted element HTML, and request continuation only after Codeforces and LeetCode are ready.
 
 ## Phase 4 completion report
 
@@ -152,3 +213,6 @@ These steps were exercised through the browser UI with automation. Repeat them i
 ## 10. Next phase dependencies
 
 Phase 2 can use the authenticated user ID, protected layout, PostgreSQL configuration and existing My Platforms route. Its platform account model, adapters, verification and sync flows are pending.
+# Recent verification
+
+GeeksforGeeks public profile totals can now be imported and refreshed. A live test imported the public `geek` profile's total of 3 and removed the temporary account afterward; backend tests pass. Difficulty breakdown and account verification are not yet supported, and the upstream endpoint may change. The user's own GeeksforGeeks account has not yet been connected for this test.

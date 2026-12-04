@@ -23,12 +23,29 @@ public class PlatformController {
         return history.run(owner, id);
     }
 
+    @PostMapping("/{id}/import-browser-history")
+    CodeforcesImport.Result importBrowserHistory(@AuthenticationPrincipal Long owner, @PathVariable long id,
+                                                  @Valid @RequestBody CodeforcesImport.BrowserBatch batch) {
+        return history.browserBatch(owner, id, batch);
+    }
+
     public record Connect(@NotNull Platform platform, @NotBlank @Size(max=100)
             @Pattern(regexp="(?!\\.{1,2}$)[A-Za-z0-9_.-]+", message="Enter a username, without a URL or spaces.") String username) {}
+
+    public record ProfileCount(@NotBlank @Size(max=100) String username, @NotNull @Min(0) @Max(10000000) Integer total) {}
+    @PostMapping("/codeforces/profile-count")
+    AccountView updateProfileCount(@AuthenticationPrincipal Long user, @Valid @RequestBody ProfileCount body) {
+        return service.updateCodeforcesProfileCount(user, body.username(), body.total());
+    }
 
     @GetMapping
     List<AccountView> list(@AuthenticationPrincipal Long user, @RequestParam(defaultValue="0") int page,
                            @RequestParam(defaultValue="20") int size) { return service.list(user, page, size); }
+
+    @GetMapping("/{id}/hackerrank-badges")
+    List<com.codeorbit.platform.adapter.HackerRankAdapter.BadgeProgress> hackerRankBadges(@AuthenticationPrincipal Long user, @PathVariable long id) {
+        return service.hackerRankBadgeProgress(user, id);
+    }
 
     @PostMapping("/connect") @ResponseStatus(HttpStatus.CREATED)
     AccountView connect(@AuthenticationPrincipal Long user, @Valid @RequestBody Connect body) {

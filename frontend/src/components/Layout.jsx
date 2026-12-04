@@ -18,6 +18,9 @@ import {
   LogOut,
   ChevronDown,
 } from "lucide-react";
+import Notifications from "./Notifications";
+import UserSearch from "./UserSearch";
+import { Users } from "lucide-react";
 import { Avatar, Brand } from "./UI";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -30,6 +33,7 @@ export const navigation = [
   ["submissions", "Submissions", Files],
   ["github", "GitHub Sync", Github],
   ["goals", "Streaks & Goals", Flame],
+  ["friends", "Friends", Users],
   ["profile", "Public Profile", Contact],
   ["settings", "Settings", Settings],
 ];
@@ -113,8 +117,9 @@ export function Layout() {
             <Menu />
           </button>
           <strong>{title}</strong>
+          <UserSearch />
           <div className="account">
-            <Bell size={18} aria-label="Notifications" />
+            <Notifications />
             <button
               className="account-button"
               aria-label="Account menu"
@@ -122,7 +127,7 @@ export function Layout() {
               onClick={() => setMenu(!menu)}
             >
               <Avatar user={user} />
-              {user.fullName.split(" ")[0]}
+              <span className="account-name">{user.fullName.split(" ")[0]}</span>
               <ChevronDown size={14} />
             </button>
             {menu && (

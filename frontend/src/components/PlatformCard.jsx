@@ -59,6 +59,8 @@ export default function PlatformCard({ account: a, onAction, busy }) {
     ["Hard", a.importedHard],
     ["Attempted", a.importedAttempted],
   ];
+  const canSync = ["LEETCODE", "CODEFORCES", "GFG"].includes(a.platform);
+  const canVerify = ["LEETCODE", "CODEFORCES", "GFG", "HACKERRANK"].includes(a.platform);
   const status =
     a.connectionStatus === "ERROR"
       ? "Error"
@@ -128,20 +130,27 @@ export default function PlatformCard({ account: a, onAction, busy }) {
         </button>
         {open && (
           <div className="account-menu">
-            <button onClick={() => action("sync")}>
-              <RefreshCw size={15} />
-              Sync now
-            </button>
+            {canSync && (
+              <button onClick={() => action("sync")}>
+                <RefreshCw size={15} />
+                Sync now
+              </button>
+            )}
             {a.platform === "CODEFORCES" && (
               <button onClick={() => action("import")}>
                 <Download size={15} />
                 Import submissions
               </button>
             )}
-            <button onClick={() => action("verify")}>
-              <ShieldCheck size={15} />
-              Verify
-            </button>
+            {a.platform === "HACKERRANK" && (
+              <button onClick={() => action("badges")}>View badge progress</button>
+            )}
+            {canVerify && (
+              <button onClick={() => action("verify")}>
+                <ShieldCheck size={15} />
+                Verify
+              </button>
+            )}
             <button onClick={() => action("disconnect")}>
               <Unlink size={15} />
               Disconnect
@@ -154,6 +163,8 @@ export default function PlatformCard({ account: a, onAction, busy }) {
           {a.lastError}
         </p>
       )}
+      {a.platform === "CODECHEF" && <p className="subtitle">CodeChef integration is retired. Existing history is preserved.</p>}
+      {a.profileSolvedTotal != null && <p className="subtitle">Profile total: {a.profileSolvedTotal} solved (includes activity shown on Codeforces; public API total is listed above).</p>}
     </article>
   );
 }

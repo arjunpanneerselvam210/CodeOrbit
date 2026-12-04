@@ -44,5 +44,15 @@ class GithubOAuthTest {
         accounts.callback("code",state);
         assertThat(accounts.status(user.getId())).containsEntry("connected",true);
         assertThatThrownBy(()->accounts.callback("code",state)).isInstanceOf(ResponseStatusException.class);
+        when(github.get(eq("private"),eq("/repos/coder/Chosen"))).thenReturn(json.readTree("""
+                {"name":"Chosen","owner":{"login":"coder"},"default_branch":"main","html_url":"https://github.com/coder/Chosen","permissions":{"push":true}}
+                """));
+        accounts.select(user.getId(), "coder", "Chosen", false, true);
+        accounts.disconnect(user.getId());
+        assertThat(accounts.status(user.getId())).containsEntry("connected",false);
+        String next=org.springframework.web.util.UriComponentsBuilder.fromUriString(accounts.connect(user.getId()).get("url")).build().getQueryParams().getFirst("state");
+        accounts.callback("code",next);
+        assertThat((GithubAccountService.RepoView)accounts.status(user.getId()).get("repository"))
+                .extracting(GithubAccountService.RepoView::name).isEqualTo("Chosen");
     }
 }

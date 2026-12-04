@@ -20,7 +20,7 @@ public class SubmissionController {
     ResponseEntity<SubmissionResponse> submit(@AuthenticationPrincipal Long owner, @Valid @RequestBody SubmissionInput body) {
         var result = service.submit(owner, body);
         GithubSyncService.SyncView sync = null;
-        if (body.status() == Verdict.ACCEPTED && (!result.duplicate() || body.conflictAction() != null)) {
+        if (result.submission().status() == Verdict.ACCEPTED && !Boolean.TRUE.equals(body.skipAutoSync()) && (!result.duplicate() || result.sourceAdded() || body.conflictAction() != null)) {
             try { sync = github.sync(owner, result.submission().id(), body.conflictAction(), body.conflictAction() == null); }
             catch (RuntimeException e) {
                 sync = new GithubSyncService.SyncView("FAILED", null, null, "Submission saved. GitHub sync failed.", null, null, java.util.List.of());

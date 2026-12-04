@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import ReminderSettings from "../components/ReminderSettings";
+import PrivacySettings from "../components/PrivacySettings";
 import { Camera, LockKeyhole } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api, errorMessage } from "../api/client";
@@ -17,6 +19,7 @@ export default function Settings() {
   const { user, updateUser, logout } = useAuth();
   const [busy, setBusy] = useState("");
   const [errors, setErrors] = useState({});
+  const [savedTimezone, setSavedTimezone] = useState(user.timezone || "UTC");
   const [form, setForm] = useState(() =>
     Object.fromEntries(
       [...fields.map((f) => f[0]), "bio"].map((k) => [k, user[k] || ""]),
@@ -53,6 +56,7 @@ export default function Settings() {
     action("profile", async () => {
       const { data } = await api.put("/users/me", form);
       updateUser(data);
+      setSavedTimezone(data.timezone);
       notify("Profile saved.");
     });
   }
@@ -192,6 +196,12 @@ export default function Settings() {
           </form>
         </section>
       </div>
+      <PrivacySettings />
+      <ReminderSettings savedTimezone={savedTimezone} onTimezoneSaved={(timezone) => {
+        setSavedTimezone(timezone);
+        setForm((current) => ({ ...current, timezone }));
+        updateUser({ ...user, timezone });
+      }} />
     </>
   );
 }

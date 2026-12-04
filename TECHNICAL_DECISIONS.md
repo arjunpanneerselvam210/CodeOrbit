@@ -1,3 +1,14 @@
+# Phase 9 privacy
+
+Existing Phase 8 choices migrate to `profile_privacy`; legacy columns are retained for migration compatibility. New accounts are public/searchable with location private. Follow relations are unique and private-to-public changes accept pending requests. Learning calculations exclude first accepts before account creation.
+
+# Phase 8 technical decisions
+
+- Public portfolios default to private. Visibility flags independently gate statistics, heatmap and solutions; the public payload never includes email, phone, credentials, source code or submission identifiers.
+- GitHub repository visibility is checked without credentials for each public-profile request, capped to five repositories. Errors and rate limits hide links. Existing public profile settings remain under the owner's control.
+- PostgreSQL schema creation is in `schema.sql`, with Hibernate validation and explicit activity/submission indexes. The schema was tested on an empty temporary PostgreSQL database and a second startup. Backups remain necessary for upgrades; no migration framework is included.
+- Public portfolio numbers describe CodeOrbit-tracked data, while provider totals remain separate. The extension uses development localhost URLs until configured for deployment.
+
 # Phase 1 technical decisions
 
 - **Sessions.** Access tokens last one hour. Signed refresh tokens last seven days. Both carry a purpose claim and a fingerprint derived from the stored BCrypt hash. Changing the password invalidates existing tokens. The browser persists the session locally and shares an in-flight refresh across concurrent requests.
@@ -31,3 +42,26 @@
 - Tokens use AES-256-GCM with a fresh nonce. A separate environment key is required and is never returned to the frontend.
 - A sync record retains the selected repository and the chosen path. A successful source write is recorded before README retry handling. README entries contain a submission marker so retries preserve earlier notes and avoid duplicate sections.
 - The sync history keeps repository metadata after GitHub disconnect. An explicit reconnect and repository selection are required to retry disconnected records.
+
+## Phase 5 first stage
+
+- A fixed public manifest key gives the unpacked extension a stable development ID. The backend accepts its configured origin as well as the frontend origin. The manifest includes only the localhost backend and the two platforms implemented in this stage.
+- The service worker owns API requests and stores the extension session in Chrome local storage. A failed access-token check attempts the existing refresh endpoint once. Logging out clears the session and cached submission.
+- Initial platform scripts inspect submission detail pages, require an accepted verdict and matching signed-in author, and fail closed when required fields are missing. Their selectors are provisional pending live-page verification.
+- A previously imported Codeforces submission can be enriched once with its accepted source when the same owner, platform, external ID and problem match. Counts and event identity remain unchanged. The optional skipAutoSync request field preserves an accepted event when the user skips pushing.
+
+## Phase 6
+
+- Accepted activity is grouped by the date stored at ingestion; no imported aggregate is merged into tracked problem totals. Streak dates are deduplicated across platforms and evaluated in the user's timezone.
+- Monthly charts count first tracked acceptance per unique problem; language percentages use accepted submission events. Unknown problem difficulty remains a separate category.
+- LeetCode captures parse the displayed timestamp in the browser timezone and send the resulting instant. If the timestamp is unavailable, capture is skipped. A replay of an accepted LeetCode submission can correct its timestamp only when owner, event, problem and source hash match; the activity day, first acceptance and streak are recomputed.
+
+## Codeforces profile count
+
+The public Codeforces API can omit private or group activity shown on an authenticated profile. The extension reads the visible signed-in user's all-time solved count and sends it to the backend, which requires the same verified connected handle. The profile-sourced aggregate is retained separately from API-imported counts and CodeOrbit submissions; it is not merged into analytics.
+
+## Phase 7
+
+- Goal progress counts unique problems from `user_problems`; weekly boundaries start Monday in the user's timezone. The scheduler locks reminder settings while checking and recording per-type dates. Reminders are disabled by default.
+- Push endpoints are restricted to recognized browser push-service hosts; subscription ownership is enforced. VAPID credentials remain in environment variables and expired subscriptions are removed after HTTP 404/410. Push failure does not break its caller.
+- Weekly summary notifications were omitted as optional. Browser permission and real remote delivery still require a user-driven Chrome test.

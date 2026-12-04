@@ -20,6 +20,7 @@ class SubmissionIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
+    @Autowired com.codeorbit.notification.ReminderProcessor reminders;
     String token;
     long user;
     String key;
@@ -112,4 +113,143 @@ class SubmissionIntegrationTest {
             assertThat(db.queryForObject("select count(*) from problems where platform_problem_id=?",Integer.class,key)).isOne();
         } finally {workers.shutdownNow();}
     }
+    @Test void analyticsCountUniqueProblemsAndIsolateUsers() throws Exception {
+        submit(input("analytics-1","ACCEPTED"),token).andExpect(status().isCreated());
+        submit(input("analytics-2","ACCEPTED"),token).andExpect(status().isCreated());
+        submit(input("analytics-3","ACCEPTED"),token).andExpect(status().isCreated());
+        call(get("/api/analytics/dashboard"),token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalProblems").value(1)).andExpect(jsonPath("$.acceptedSubmissions").value(3));
+        call(get("/api/activity/heatmap").param("year","2025"),token).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].total").value(3)).andExpect(jsonPath("$[0].perPlatform.LEETCODE").value(3));
+        call(get("/api/analytics/languages"),token).andExpect(jsonPath("$.basis").value("accepted submissions"))
+                .andExpect(jsonPath("$.languages[0].percentage").value(100.0));
+        call(get("/api/analytics/dashboard").param("platform","CODEFORCES"),token)
+                .andExpect(jsonPath("$.totalProblems").value(0));
+        String other=account().get("accessToken").asText();
+        call(get("/api/analytics/dashboard"),other).andExpect(jsonPath("$.totalProblems").value(0));
+        call(get("/api/activity/heatmap").param("year","2025"),other).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test void replayWithMatchingSourceCorrectsHistoricalDateWithoutDuplicating() throws Exception {
+        var original=input("date-correction","ACCEPTED");
+        original.put("submittedAt","2025-01-02T12:00:00Z");
+        submit(original,token).andExpect(status().isCreated());
+        var corrected=input("date-correction","ACCEPTED");
+        corrected.put("submittedAt","2025-01-01T12:00:00Z");
+        submit(corrected,token).andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(true));
+        assertThat(count("select count(*) from submissions where user_id=?")).isOne();
+        call(get("/api/activity/heatmap").param("year","2025"),token)
+                .andExpect(jsonPath("$[0].date").value("2025-01-01")).andExpect(jsonPath("$[0].total").value(1));
+        assertThat(db.queryForObject("select first_accepted_at from user_problems where user_id=?",java.sql.Timestamp.class,user)
+                .toInstant().toString()).isEqualTo("2025-01-01T12:00:00Z");
+        var unmatched=input("date-correction","ACCEPTED");unmatched.put("sourceCode","different()");
+        unmatched.put("submittedAt","2024-01-01T12:00:00Z");
+        submit(unmatched,token).andExpect(status().isOk());
+        assertThat(db.queryForObject("select first_accepted_at from user_problems where user_id=?",java.sql.Timestamp.class,user)
+                .toInstant().toString()).isEqualTo("2025-01-01T12:00:00Z");
+    }
+
+    @Test void analyticsSeparatePlatformsAndRoundLanguagePercentages() throws Exception {
+        submit(input("multi-1","ACCEPTED"),token).andExpect(status().isCreated());
+        submit(input("multi-2","ACCEPTED"),token).andExpect(status().isCreated());
+        var other=input("multi-3","ACCEPTED");
+        other.put("platform","CODEFORCES");other.put("platformProblemId","4A");other.put("language","Python");
+        other.put("problemUrl","https://codeforces.com/contest/4/problem/A");
+        submit(other,token).andExpect(status().isCreated());
+        call(get("/api/analytics/dashboard"),token).andExpect(jsonPath("$.totalProblems").value(2))
+                .andExpect(jsonPath("$.acceptedSubmissions").value(3));
+        call(get("/api/analytics/dashboard").param("platform","CODEFORCES"),token)
+                .andExpect(jsonPath("$.totalProblems").value(1)).andExpect(jsonPath("$.acceptedSubmissions").value(1));
+        call(get("/api/analytics/languages"),token).andExpect(jsonPath("$.languages[0].percentage").value(66.7))
+                .andExpect(jsonPath("$.languages[1].percentage").value(33.3));
+        call(get("/api/activity/heatmap").param("year","2025"),token)
+                .andExpect(jsonPath("$[0].total").value(3)).andExpect(jsonPath("$[0].perPlatform.CODEFORCES").value(1));
+    }
+
+    @Test void goalsAndRemindersAreOwnedAndSentOnce() throws Exception {
+        var body=Map.of("goalType","DAILY","targetValue",1,"startDate","2026-12-03");
+        var created=body(call(post("/api/goals").contentType("application/json").content(json.writeValueAsBytes(body)),token).andExpect(status().isCreated()));
+        long goalId=created.get("id").asLong();String other=account().get("accessToken").asText();
+        call(delete("/api/goals/"+goalId),other).andExpect(status().isNotFound());
+        var settings=Map.of("remindersEnabled",true,"reminderTime","18:00","streakAlertEnabled",false,"streakAlertTime","20:00","goalReminderEnabled",true,"timezone","UTC");
+        call(put("/api/reminder-settings").contentType("application/json").content(json.writeValueAsBytes(settings)),token).andExpect(status().isOk());
+        long settingsId=db.queryForObject("select id from reminder_settings where user_id=?",Long.class,user);
+        var instant=java.time.Instant.parse("2026-12-03T18:05:00Z");reminders.process(settingsId,instant);reminders.process(settingsId,instant);
+        call(get("/api/notifications"),token).andExpect(jsonPath("$.unread").value(2));
+        call(put("/api/notifications/read-all"),token).andExpect(status().isOk());
+        call(get("/api/notifications"),token).andExpect(jsonPath("$.unread").value(0));
+        call(get("/api/notifications"),other).andExpect(jsonPath("$.unread").value(0));
+    }
+
+    @Test void acceptedActivityPreventsDailyReminder() throws Exception {
+        var event=input("reminder-accepted","ACCEPTED");event.put("submittedAt","2025-01-03T17:00:00Z");
+        submit(event,token).andExpect(status().isCreated());
+        var settings=Map.of("remindersEnabled",true,"reminderTime","18:00","streakAlertEnabled",true,"streakAlertTime","20:00","goalReminderEnabled",false,"timezone","UTC");
+        call(put("/api/reminder-settings").contentType("application/json").content(json.writeValueAsBytes(settings)),token).andExpect(status().isOk());
+        long id=db.queryForObject("select id from reminder_settings where user_id=?",Long.class,user);
+        reminders.process(id,java.time.Instant.parse("2025-01-03T20:05:00Z"));
+        call(get("/api/notifications"),token).andExpect(jsonPath("$.unread").value(0));
+    }
+
+    @Test void timezoneChangesRebuildActivityFromSubmissionsInBothSettingsPages() throws Exception {
+        var accepted=input("zone-accepted","ACCEPTED");accepted.put("submittedAt","2025-01-01T23:30:00Z");
+        submit(accepted,token).andExpect(status().isCreated());
+        var failed=input("zone-failed","WRONG_ANSWER");failed.put("submittedAt","2025-01-01T23:31:00Z");
+        submit(failed,token).andExpect(status().isCreated());
+        var settings=Map.of("remindersEnabled",false,"reminderTime","18:00","streakAlertEnabled",false,"streakAlertTime","20:00","goalReminderEnabled",false,"timezone","Asia/Kolkata");
+        call(put("/api/reminder-settings").contentType("application/json").content(json.writeValueAsBytes(settings)),token).andExpect(status().isOk());
+        assertThat(count("select count(*) from daily_activities where activity_date='2025-01-01' and user_id=?")).isZero();
+        assertThat(count("select accepted_count from daily_activities where activity_date='2025-01-02' and user_id=?")).isEqualTo(1);
+        assertThat(count("select attempted_count from daily_activities where activity_date='2025-01-02' and user_id=?")).isEqualTo(1);
+        var profile=body(call(get("/api/users/me"),token));
+        var update=new HashMap<String,Object>();
+        for(String field:List.of("fullName","username","email")) update.put(field,profile.get(field).asText());
+        update.put("timezone","UTC");
+        call(put("/api/users/me").contentType("application/json").content(json.writeValueAsBytes(update)),token).andExpect(status().isOk());
+        assertThat(count("select count(*) from daily_activities where activity_date='2025-01-02' and user_id=?")).isZero();
+        assertThat(count("select accepted_count from daily_activities where activity_date='2025-01-01' and user_id=?")).isEqualTo(1);
+        assertThat(count("select attempted_count from daily_activities where activity_date='2025-01-01' and user_id=?")).isEqualTo(1);
+    }
+
+    @Test void goalProgressCountsDistinctSolvesWithinGoalPeriod() throws Exception {
+        var now=java.time.Instant.now();
+        var a=input("goal-one","ACCEPTED");a.put("submittedAt",now.toString());submit(a,token).andExpect(status().isCreated());
+        var b=input("goal-two","ACCEPTED");b.put("submittedAt",now.toString());submit(b,token).andExpect(status().isCreated());
+        var goal=Map.of("goalType","DAILY","targetValue",2,"startDate",java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString());
+        call(post("/api/goals").contentType("application/json").content(json.writeValueAsBytes(goal)),token)
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.currentValue").value(1)).andExpect(jsonPath("$.percent").value(50));
+    }
+
+    @Test void goalsCountPreviouslySolvedProblemsAcceptedAgainDuringThePeriod() throws Exception {
+        var earlier=input("goal-earlier","ACCEPTED");earlier.put("submittedAt",java.time.Instant.now().minusSeconds(86400 * 14).toString());
+        submit(earlier,token).andExpect(status().isCreated());
+        var current=input("goal-current","ACCEPTED");current.put("submittedAt",java.time.Instant.now().toString());
+        submit(current,token).andExpect(status().isCreated());
+        var repeated=input("goal-repeat","ACCEPTED");repeated.put("submittedAt",java.time.Instant.now().toString());
+        submit(repeated,token).andExpect(status().isCreated());
+        var failed=input("goal-failed","WRONG_ANSWER");failed.put("platformProblemId",key+"-failed");failed.put("submittedAt",java.time.Instant.now().toString());
+        submit(failed,token).andExpect(status().isCreated());
+        for (String type : List.of("DAILY", "WEEKLY")) {
+            var goal=Map.of("goalType",type,"targetValue",2);
+            call(post("/api/goals").contentType("application/json").content(json.writeValueAsBytes(goal)),token)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.currentValue").value(1))
+                .andExpect(jsonPath("$.percent").value(50));
+        }
+    }
+
+    @Test void endedDailyAndWeeklyGoalsRetainFinalPeriodProgress() throws Exception {
+        var today=java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        var past=today.minusDays(14);
+        var event=input("past-goal","ACCEPTED");event.put("submittedAt",past.atTime(12,0).toInstant(java.time.ZoneOffset.UTC).toString());
+        submit(event,token).andExpect(status().isCreated());
+        for(String type:List.of("DAILY","WEEKLY")) {
+            var completed=Map.of("goalType",type,"targetValue",1,"startDate",past.toString(),"endDate",past.toString());
+            call(post("/api/goals").contentType("application/json").content(json.writeValueAsBytes(completed)),token)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.currentValue").value(1)).andExpect(jsonPath("$.status").value("COMPLETED"));
+            var incomplete=Map.of("goalType",type,"targetValue",2,"startDate",past.toString(),"endDate",past.toString());
+            call(post("/api/goals").contentType("application/json").content(json.writeValueAsBytes(incomplete)),token)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.currentValue").value(1)).andExpect(jsonPath("$.status").value("EXPIRED"));
+        }
+    }
+
 }

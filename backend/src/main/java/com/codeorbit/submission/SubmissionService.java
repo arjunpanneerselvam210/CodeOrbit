@@ -19,17 +19,21 @@ public class SubmissionService {
     private final EntityManager db;
     private final UserRepository users;
     private final PlatformRepository accounts;
+    private final com.codeorbit.streak.StreakService streaks;
 
-    public SubmissionService(EntityManager db, UserRepository users, PlatformRepository accounts) {
+    public SubmissionService(EntityManager db, UserRepository users, PlatformRepository accounts, com.codeorbit.streak.StreakService streaks) {
         this.db = db;
         this.users = users;
         this.accounts = accounts;
+        this.streaks = streaks;
     }
 
-    public record Saved(SubmissionRow submission, boolean duplicate, boolean newUniqueProblem) {}
+    public record Saved(SubmissionRow submission, boolean duplicate, boolean newUniqueProblem, boolean sourceAdded) {}
     public record Detail(SubmissionRow submission, String sourceCode) {}
 
     public Saved submit(long userId, SubmissionInput input) {
+        if (input.platform() == Platform.CODECHEF)
+            throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         if (input.sourceCode() == null || input.sourceCode().isBlank())
             throw new ResponseStatusException(BAD_REQUEST, "sourceCode: enter the submitted code.");
         User owner = users.lockById(userId).orElseThrow();
@@ -50,14 +54,34 @@ public class SubmissionService {
                 and s.externalSubmissionId = :external
                 """, Submission.class).setParameter("owner", owner).setParameter("platform", input.platform())
                 .setParameter("external", input.externalSubmissionId()).getResultList();
-        if (!existing.isEmpty()) return new Saved(SubmissionRow.from(existing.get(0)), true, false);
+        if (!existing.isEmpty()) {
+            var row = existing.get(0);
+            boolean sourceAdded = row.getSourceCode() == null && input.sourceCode() != null && !input.sourceCode().isBlank()
+                    && row.getPlatform() == com.codeorbit.platform.Platform.CODEFORCES
+                    && row.getStatus() == Verdict.ACCEPTED && input.status() == Verdict.ACCEPTED
+                    && row.getProblem().getPlatformProblemId().equals(input.platformProblemId());
+            if (sourceAdded) {
+                row.setSourceCode(input.sourceCode());
+                row.setCodeHash(hash(input.sourceCode()));
+                row.setApproachNote(input.approachNote());
+            }
+            if (row.getPlatform() == Platform.LEETCODE && row.getStatus() == Verdict.ACCEPTED
+                    && input.status() == Verdict.ACCEPTED && input.submittedAt() != null
+                    && row.getProblem().getPlatformProblemId().equals(input.platformProblemId())
+                    && input.sourceCode() != null && row.getCodeHash() != null
+                    && row.getCodeHash().equals(hash(input.sourceCode()))
+                    && !row.getSubmittedAt().equals(input.submittedAt())) {
+                correctAcceptedTimestamp(row, owner, input.submittedAt());
+            }
+            return new Saved(SubmissionRow.from(row), true, false, sourceAdded);
+        }
         Problem problem = findProblem(input);
         Submission row = record(owner, account, problem, input);
         boolean accepted = row.getStatus() == Verdict.ACCEPTED;
         boolean first = accepted && updateSolved(owner, problem, row.getSubmittedAt());
         updateActivity(row, owner, accepted);
-        // Phase 4 can queue GitHub sync here. Phase 6 will recalculate the streak after acceptance.
-        return new Saved(SubmissionRow.from(row), false, first);
+        if (accepted) streaks.recalculate(owner.getId());
+        return new Saved(SubmissionRow.from(row), false, first, false);
     }
 
     private Problem findProblem(SubmissionInput in) {
@@ -134,6 +158,24 @@ public class SubmissionService {
         if (accepted) activity.setAcceptedCount(activity.getAcceptedCount() + 1);
         else activity.setAttemptedCount(activity.getAttemptedCount() + 1);
         if (rows.isEmpty()) db.persist(activity);
+    }
+
+    private void correctAcceptedTimestamp(Submission row, User owner, Instant submittedAt) {
+        LocalDate oldDay = activityDate(row.getSubmittedAt(), owner.getTimezone());
+        LocalDate newDay = activityDate(submittedAt, owner.getTimezone());
+        if (!oldDay.equals(newDay)) {
+            var old = db.createQuery("from DailyActivity where user=:u and platform=:p and activityDate=:day", DailyActivity.class)
+                    .setParameter("u", owner).setParameter("p", row.getPlatform()).setParameter("day", oldDay).getSingleResult();
+            old.setAcceptedCount(Math.max(0, old.getAcceptedCount() - 1));
+        }
+        row.setSubmittedAt(submittedAt);
+        if (!oldDay.equals(newDay)) updateActivity(row, owner, true);
+        db.flush();
+        Instant first = db.createQuery("select min(s.submittedAt) from Submission s where s.user=:u and s.problem=:p and s.status=:status", Instant.class)
+                .setParameter("u", owner).setParameter("p", row.getProblem()).setParameter("status", Verdict.ACCEPTED).getSingleResult();
+        db.createQuery("from UserProblem where user=:u and problem=:p", UserProblem.class)
+                .setParameter("u", owner).setParameter("p", row.getProblem()).getSingleResult().setFirstAcceptedAt(first);
+        streaks.recalculate(owner.getId());
     }
 
     @Transactional(readOnly = true)

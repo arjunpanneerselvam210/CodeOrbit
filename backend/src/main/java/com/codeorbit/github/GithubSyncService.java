@@ -28,11 +28,12 @@ public class GithubSyncService {
     private final SyncStore records;
     private final GithubAccountService accountService;
     private final GithubClient github;
+    private final com.codeorbit.notification.PushService push;
     private final GithubPathBuilder paths = new GithubPathBuilder();
     public GithubSyncService(EntityManager db, UserRepository users, GithubStore accounts, RepositoryStore repositories,
-                             SyncStore records, GithubAccountService accountService, GithubClient github) {
+                             SyncStore records, GithubAccountService accountService, GithubClient github, com.codeorbit.notification.PushService push) {
         this.db=db;this.users=users;this.accounts=accounts;this.repositories=repositories;this.records=records;
-        this.accountService=accountService;this.github=github;
+        this.accountService=accountService;this.github=github;this.push=push;
     }
     @Transactional
     public SyncView sync(long owner, long submissionId, Action action, boolean automatic) {
@@ -41,7 +42,7 @@ public class GithubSyncService {
                 .setParameter("id",submissionId).setParameter("owner",owner).getResultStream().findFirst()
                 .orElseThrow(()->new ResponseStatusException(NOT_FOUND,"Submission was not found."));
         if (submission.getStatus()!=Verdict.ACCEPTED) throw new ResponseStatusException(BAD_REQUEST,"Only accepted submissions can be synced.");
-        var account=accounts.findByUserId(owner);
+        var account=accounts.findByUserId(owner).filter(a -> !a.getEncryptedAccessToken().isBlank());
         if (automatic && (account.isEmpty() || !account.get().isAutoSync()))
             return view("SKIPPED",null,null,account.isEmpty()?"Connect GitHub to sync.":"Auto sync is off.");
         var record=records.findBySubmissionId(submissionId).orElseGet(()->{
@@ -166,7 +167,12 @@ public class GithubSyncService {
     }
     private SyncView fail(GithubSyncRecord record,String error) {
         record.setSyncStatus(GithubSyncRecord.Status.FAILED);record.setLastError(error);
-        // Phase 7 can create an in-app notification here.
+        var notification = new com.codeorbit.notification.Notification();
+        notification.setUser(record.getSubmission().getUser());
+        notification.setType(com.codeorbit.notification.Notification.Type.SYNC_FAILED);
+        notification.setMessage("GitHub sync failed: " + error);
+        db.persist(notification);
+        push.sendToUser(record.getSubmission().getUser().getId(), "GitHub sync failed", error, "/github");
         return view("FAILED",record.getFilePath(),record.getCommitUrl(),error);
     }
     private static SyncView view(String status,String path,String url,String message) {

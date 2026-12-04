@@ -49,8 +49,9 @@ export default function MyPlatforms() {
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
   const [selected, setSelected] = useState("");
+  const [badgeProgress, setBadgeProgress] = useState(null);
   const available = Object.keys(platforms).filter(
-    (p) => !accounts.some((a) => a.platform === p),
+    (p) => p !== "CODECHEF" && !accounts.some((a) => a.platform === p),
   );
   useEffect(() => {
     let current = true;
@@ -106,13 +107,22 @@ export default function MyPlatforms() {
     });
   }
   function action(type, account) {
+    if (type === "badges") {
+      setBadgeProgress(null);
+      edit("badges", account);
+      run(async () => {
+        const { data } = await api.get("/platforms/" + account.id + "/hackerrank-badges");
+        setBadgeProgress(data);
+      });
+      return;
+    }
     if (type === "import") {
       run(async () => {
         const { data } = await api.post(
           "/platforms/" + account.id + "/import-submissions",
         );
         notify(
-          `Imported ${data.imported} · Already saved ${data.duplicates} · Skipped ${data.skipped}`,
+          `Imported ${data.imported} · Already saved ${data.duplicates} · Skipped ${data.skipped}${data.truncated ? ' · Import limited to the newest 10,000 submissions' : ''}`,
         );
       });
       return;
@@ -156,7 +166,7 @@ export default function MyPlatforms() {
   }
   const account = dialog?.account;
   const supported =
-    account && ["CODEFORCES", "LEETCODE"].includes(account.platform);
+    account && ["CODEFORCES", "LEETCODE", "CODECHEF", "GFG", "HACKERRANK"].includes(account.platform);
   const close = () => {
     setDialog(null);
     setMessage("");
@@ -245,6 +255,15 @@ export default function MyPlatforms() {
             )}
             <Submit busy={busy}>Connect account</Submit>
           </form>
+        </Modal>
+      )}
+      {dialog?.type === "badges" && (
+        <Modal title="HackerRank badge progress" onClose={close} busy={busy}>
+          <p>HackerRank reports solved challenges for each badge. Badge counts may overlap and do not represent an overall solved total.</p>
+          {busy ? <p role="status">Loading badge progress…</p> : message ? <p role="alert">{message}</p> : badgeProgress?.length ? (
+            <ul>{badgeProgress.map((item, index) => <li key={item.badge + index}>{item.badge}: {item.solved} solved</li>)}</ul>
+          ) : <p>No badge progress is available.</p>}
+          <div className="modal-footer"><button className="secondary" disabled={busy} onClick={close}>Close</button></div>
         </Modal>
       )}
       {dialog?.type === "verify" && (

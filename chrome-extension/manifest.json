@@ -1,0 +1,111 @@
+{
+  "manifest_version": 3,
+  "name": "CodeOrbit",
+  "version": "0.5.0",
+  "description": "Save your accepted coding submissions and sync them with GitHub.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://codeforces.com/*",
+    "https://leetcode.com/*",
+    "http://localhost:8080/*",
+    "https://www.geeksforgeeks.org/*",
+    "https://www.hackerrank.com/*"
+  ],
+  "background": {
+    "service_worker": "background/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://codeforces.com/*"
+      ],
+      "js": [
+        "content/common.js",
+        "content/codeforces.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://leetcode.com/*"
+      ],
+      "js": [
+        "content/common.js",
+        "content/leetcode.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://codeforces.com/profile/*"
+      ],
+      "js": [
+        "content/codeforces-profile.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://codeforces.com/submissions/*"],
+      "js": ["content/codeforces-history.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.geeksforgeeks.org/problems/*"
+      ],
+      "js": [
+        "content/gfg-page.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.geeksforgeeks.org/problems/*"
+      ],
+      "js": [
+        "content/common.js",
+        "content/gfg.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.hackerrank.com/challenges/*"
+      ],
+      "js": [
+        "content/hackerrank-page.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.hackerrank.com/challenges/*"
+      ],
+      "js": [
+        "content/common.js",
+        "content/hackerrank.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjr7XI9bh9b7lq2VIz/5IIP4pt6sH6iWxvDRBzvoYaiqwBb5Mdzc9HAG3bkkEW5wX8FUEwhUmnO4lUtaLDxctciWzcy8y6CLBWERDEIBrVPQfXX04DOPvvrGU5yqMD5eosQpcIdPggpQZshweYMDh8Rd+/NOeNCyqLhsKo7a6N+rTPRTrPa5bkncT/p64rVP30pMnSubmuc9fZZHec/tItdtmTejgaYCbpdt7VXPRRlb6YbSTXW/sfgzwQhco4H5iYkOCPo7dziWfwf7Fckqfw2NQXFj9EVvxy+G4dPxHYQN7/Lz8Us3+jwNxIh4R+ZPHYqZMs2bLHIrEmWvKe5AlHwIDAQAB"
+}

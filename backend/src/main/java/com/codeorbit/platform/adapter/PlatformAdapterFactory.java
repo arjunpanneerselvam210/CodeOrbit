@@ -22,9 +22,9 @@ public class PlatformAdapterFactory {
         return switch (platform) {
             case CODEFORCES -> codeforces();
             case LEETCODE -> new LeetCodeAdapter(http);
-            case GFG -> new GfgAdapter();
-            case HACKERRANK -> new HackerRankAdapter();
-            case CODECHEF -> new CodeChefAdapter();
+            case GFG -> new GfgAdapter(http);
+            case HACKERRANK -> new HackerRankAdapter(http);
+            case CODECHEF -> new CodeChefAdapter(http);
         };
     }
 }

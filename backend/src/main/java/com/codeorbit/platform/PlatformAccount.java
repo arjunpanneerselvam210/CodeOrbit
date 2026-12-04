@@ -39,6 +39,9 @@ public class PlatformAccount {
     private Integer importedHard;
     private Integer importedTotal;
     private Integer importedAttempted;
+    private Integer profileSolvedTotal;
+    private Instant profileSolvedAt;
+    @Column(nullable = false) private boolean showOnProfile = true;
 
     void apply(PlatformStats stats) {
         profileUrl = stats.profileUrl();

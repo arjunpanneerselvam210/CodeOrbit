@@ -13,15 +13,25 @@ import java.util.Locale;
 public class UserService {
     private final UserRepository users;
     private final ProfileRepository profiles;
-    public UserService(UserRepository users, ProfileRepository profiles) {
+    private final jakarta.persistence.EntityManager db;
+    private final com.codeorbit.activity.ActivityTimezoneService timezones;
+    public UserService(UserRepository users, ProfileRepository profiles, jakarta.persistence.EntityManager db, com.codeorbit.activity.ActivityTimezoneService timezones) {
         this.users = users;
         this.profiles = profiles;
+        this.db = db;
+        this.timezones = timezones;
     }
     public UserProfile create(Requests.Register data, String passwordHash) {
         User user = new User();
         identity(user, data.fullName(), data.username(), data.email(), data.phone());
         user.setPasswordHash(passwordHash);
         users.save(user);
+        var reminders = new com.codeorbit.notification.ReminderSettings();
+        reminders.setUser(user);
+        db.persist(reminders);
+        var privacy = new com.codeorbit.social.ProfilePrivacy();
+        privacy.setUser(user);
+        db.persist(privacy);
         UserProfile profile = new UserProfile();
         profile.setUser(user);
         return profiles.save(profile);
@@ -29,12 +39,15 @@ public class UserService {
     public UserProfile profile(long id) { return profiles.findByUserId(id); }
 
     public ProfileView edit(long id, Requests.Edit data) {
+        if (!com.codeorbit.social.ProfileLinkValidator.valid(data.githubUrl(), java.util.Set.of("github.com")))
+            throw new ResponseStatusException(BAD_REQUEST, "githubUrl: use an HTTPS GitHub URL");
+        if (!com.codeorbit.social.ProfileLinkValidator.valid(data.linkedinUrl(), java.util.Set.of("linkedin.com")))
+            throw new ResponseStatusException(BAD_REQUEST, "linkedinUrl: use an HTTPS LinkedIn URL");
         try { ZoneId.of(data.timezone()); }
         catch (DateTimeException e) { throw new ResponseStatusException(BAD_REQUEST, "timezone: unknown timezone"); }
+        User user = timezones.change(id, data.timezone());
         UserProfile profile = profile(id);
-        User user = profile.getUser();
         identity(user, data.fullName(), data.username(), data.email(), data.phone());
-        user.setTimezone(data.timezone());
         profile.setBio(data.bio());
         profile.setGithubUrl(data.githubUrl());
         profile.setLinkedinUrl(data.linkedinUrl());

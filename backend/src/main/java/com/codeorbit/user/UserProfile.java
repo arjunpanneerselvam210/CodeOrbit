@@ -19,6 +19,9 @@ public class UserProfile {
     private String avatarUrl;
     private String githubUrl;
     private String linkedinUrl;
+    @Column(length = 60) private String district;
+    @Column(length = 60) private String state;
+    @Column(length = 60) private String country;
     @Column(nullable = false)
     private boolean isPublic;
     @Column(nullable = false)

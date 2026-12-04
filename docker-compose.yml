@@ -9,5 +9,31 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - codeorbit_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d codeorbit"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/codeorbit
+      FRONTEND_URL: ${COMPOSE_FRONTEND_URL:-http://localhost:8081}
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - codeorbit_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      - backend
 volumes:
   codeorbit_data:
+  codeorbit_uploads:

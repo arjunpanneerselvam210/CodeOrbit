@@ -1,0 +1,12 @@
+import {useEffect,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {api,errorMessage} from '../api/client';
+import {useAuth} from '../context/AuthContext';
+import {notify} from '../components/UI';
+export default function Friends(){const {user}=useAuth();const [tab,setTab]=useState('following'),[page,setPage]=useState(0),[sort,setSort]=useState('name'),[rows,setRows]=useState(null),[error,setError]=useState('');
+ async function load(){setRows(null);try{const r=await api.get(tab==='requests'?'/follows/requests':'/users/'+encodeURIComponent(user.username)+'/'+tab,{params:{page,size:20,sort}});setRows(r.data);setError('')}catch(e){setError(errorMessage(e))}}
+ useEffect(()=>{load()},[tab,page,sort]);async function act(id,action){try{await api.post('/follows/requests/'+id+'/'+action);await load()}catch(e){notify(errorMessage(e),true)}}
+ async function remove(username){if(!window.confirm('Remove this follower?'))return;try{await api.delete('/users/me/followers/'+encodeURIComponent(username));await load()}catch(e){notify(errorMessage(e),true)}}
+ const visible=rows;
+ return <><h1>Friends</h1><p className="subtitle">Connect with other developers.</p><div className="analytics-tabs">{['following','followers','requests'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setPage(0);setTab(t)}}>{t[0].toUpperCase()+t.slice(1)}</button>)}</div>{tab!=='requests'&&<label>Sort by <select value={sort} onChange={e=>{setPage(0);setSort(e.target.value)}}><option value="name">Name</option><option value="recent">Recently active</option></select></label>}{error?<p role="alert">{error}</p>:rows===null?<p>Loading…</p>:rows.length===0?<section className="panel">Nothing here yet.</section>:visible.map(row=>{const u=row.user||row;return <section className="panel" key={u.username}><h2><Link to={'/u/'+encodeURIComponent(u.username)}>{u.fullName}</Link></h2><p>@{u.username}</p>{u.totalSolved!=null&&<p>{u.totalSolved} tracked problems · {u.currentStreak} day streak</p>}{u.lastActive&&<p>Last active: {u.lastActive}</p>}{row.user&&<div className="github-buttons"><button onClick={()=>act(row.id,'accept')}>Accept</button><button onClick={()=>act(row.id,'decline')}>Decline</button></div>}{tab==='followers'&&<button onClick={()=>remove(u.username)}>Remove follower</button>}</section>})}{tab!=='requests'&&rows&&<div className="github-buttons"><button disabled={page===0} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page+1}</span><button disabled={rows.length<20} onClick={()=>setPage(page+1)}>Next</button></div>}</>
+}

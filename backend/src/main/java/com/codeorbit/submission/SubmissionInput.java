@@ -15,12 +15,12 @@ public record SubmissionInput(@NotNull Platform platform,
         @NotBlank @Size(max=100) String language, @NotNull Verdict status,
         @Size(max=1000000) String sourceCode, @Size(max=10000) String approachNote,
         @NotBlank @Size(max=255) String externalSubmissionId, @PastOrPresent Instant submittedAt,
-        com.codeorbit.github.GithubSyncService.Action conflictAction) {
+        com.codeorbit.github.GithubSyncService.Action conflictAction, Boolean skipAutoSync) {
     public SubmissionInput(Platform platform, String platformProblemId, String title, Difficulty difficulty,
             String problemUrl, List<String> topics, String language, Verdict status, String sourceCode,
             String approachNote, String externalSubmissionId, Instant submittedAt) {
         this(platform, platformProblemId, title, difficulty, problemUrl, topics, language, status, sourceCode,
-                approachNote, externalSubmissionId, submittedAt, null);
+                approachNote, externalSubmissionId, submittedAt, null, null);
     }
     // PostgreSQL text columns cannot store a NUL character.
     @JsonIgnore

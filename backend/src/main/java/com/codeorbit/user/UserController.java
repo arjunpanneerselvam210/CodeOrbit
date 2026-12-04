@@ -44,6 +44,4 @@ public class UserController {
         MediaType type = MediaTypeFactory.getMediaType(path.getFileName().toString()).orElse(MediaType.APPLICATION_OCTET_STREAM);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(new FileSystemResource(path));
     }
-    @GetMapping("/{username}/public")
-    void publicProfile() { throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Public profile unavailable"); }
 }

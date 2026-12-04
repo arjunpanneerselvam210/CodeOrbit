@@ -83,7 +83,7 @@ public class GithubAccountService {
     @Transactional(readOnly=true)
     public Map<String,Object> status(long userId) {
         var found=accounts.findByUserId(userId);
-        if (found.isEmpty()) return Map.of("connected",false);
+        if (found.isEmpty() || found.get().getEncryptedAccessToken().isBlank()) return Map.of("connected",false);
         var a=found.get();
         var result=new HashMap<String,Object>();
         result.put("connected",true); result.put("username",a.getGithubUsername()); result.put("autoSync",a.isAutoSync());
@@ -95,12 +95,11 @@ public class GithubAccountService {
     @Transactional
     public void disconnect(long userId) {
         var account=account(userId);
-        for (var repo : repositories.findByGithubAccountId(account.getId())) { repo.setGithubAccount(null); repo.setSelected(false); }
-        repositories.flush();
-        accounts.delete(account);
+        // Keep repository selection for the same account while removing its credential.
+        account.setEncryptedAccessToken("");
     }
     GithubAccount account(long userId) {
-        return accounts.findByUserId(userId).orElseThrow(()->new ResponseStatusException(BAD_REQUEST,"Connect GitHub first."));
+        return accounts.findByUserId(userId).filter(a -> !a.getEncryptedAccessToken().isBlank()).orElseThrow(()->new ResponseStatusException(BAD_REQUEST,"Connect GitHub first."));
     }
     String token(GithubAccount account) { return encryption().decrypt(account.getEncryptedAccessToken()); }
     private EncryptionUtil encryption() {

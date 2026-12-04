@@ -12,6 +12,7 @@ import static org.springframework.http.HttpStatus.BAD_GATEWAY;
 
 @Service
 public class CodeforcesImport {
+    private static final int MAX_SUBMISSIONS = 10000;
     private static final Map<String,String> TAGS = Map.ofEntries(
             Map.entry("dp","Dynamic Programming"), Map.entry("greedy","Greedy"),
             Map.entry("binary search","Binary Search"), Map.entry("graphs","Graphs"),
@@ -29,12 +30,29 @@ public class CodeforcesImport {
         this.validator = validator;
     }
 
-    public record Result(int imported, int duplicates, int skipped) {}
+    public record Result(int imported, int duplicates, int skipped, boolean truncated) {}
+    public record BrowserBatch(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=100) String username,
+            @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=50)
+            List<@jakarta.validation.constraints.NotNull @jakarta.validation.Valid SubmissionInput> submissions) {}
+    public Result browserBatch(long owner, long account, BrowserBatch batch) {
+        platforms.authorizeBrowserHistory(owner, account, batch.username());
+        int imported = 0, duplicates = 0;
+        for (SubmissionInput input : batch.submissions()) {
+            if (input == null || input.platform() != Platform.CODEFORCES || input.sourceCode() != null || input.submittedAt() == null
+                    || !input.externalSubmissionId().matches("[0-9]+")
+                    || !input.problemUrl().matches("https://codeforces\\.com/(?:contest|gym)/[0-9]+/problem/[A-Za-z0-9]+/?"))
+                throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid Codeforces history entry.");
+            if (submissions.importCodeforces(owner, account, input).duplicate()) duplicates++; else imported++;
+        }
+        return new Result(imported, duplicates, 0, false);
+    }
     public Result run(long owner, long account) {
         String username = platforms.beginHistoryImport(owner, account);
-        var rows = adapters.codeforces().recentSubmissions(username);
+        var rows = adapters.codeforces().publicSubmissions(username);
         int imported = 0, duplicates = 0, skipped = 0;
+        int processed = 0;
         for (JsonNode row : rows) {
+            if (processed++ >= MAX_SUBMISSIONS) break;
             String verdict = row.path("verdict").asText("");
             if (verdict.isBlank() || verdict.equals("TESTING")) {
                 skipped++;
@@ -45,7 +63,7 @@ public class CodeforcesImport {
             if (submissions.importCodeforces(owner, account, input).duplicate()) duplicates++;
             else imported++;
         }
-        return new Result(imported, duplicates, skipped);
+        return new Result(imported, duplicates, skipped, rows.size() > MAX_SUBMISSIONS);
     }
     static Verdict verdict(String value) {
         return switch (value) {

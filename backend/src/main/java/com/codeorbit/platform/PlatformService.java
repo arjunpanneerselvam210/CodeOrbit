@@ -33,6 +33,7 @@ public class PlatformService {
     }
 
     public AccountView connect(long user, Platform platform, String username) {
+        if (platform == Platform.CODECHEF) throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         var owner = users.lockById(user).orElseThrow();
         if (accounts.existsByUserIdAndPlatform(user, platform))
             throw new ResponseStatusException(CONFLICT, "You already connected an account for this platform.");
@@ -49,13 +50,15 @@ public class PlatformService {
     public AccountView verify(long user, long id) {
         PlatformAccount account = owned(user, id);
         Platform platform = account.getPlatform();
-        boolean verified = adapters.forPlatform(platform).verifyAccount(account.getPlatformUsername(), account.getVerificationCode());
+        if (platform == Platform.CODECHEF) throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
+        boolean verified = adapters.forPlatform(platform).verifyAccount(account.getPlatformUsername(), platform.challenge(account.getVerificationCode()));
         account.setVerificationStatus(verified ? PlatformAccount.Verification.VERIFIED : PlatformAccount.Verification.NOT_VERIFIED);
         return AccountView.from(account);
     }
 
     public AccountView sync(long user, long id) {
         PlatformAccount account = owned(user, id);
+        if (account.getPlatform() == Platform.CODECHEF) throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         if (!account.getPlatform().supportsImport())
             throw new ResponseStatusException(BAD_REQUEST, "Automatic statistics import is unavailable for this platform.");
         checkCooldown(account);
@@ -75,6 +78,13 @@ public class PlatformService {
         checkCooldown(account);
         account.setLastSyncAttemptAt(Instant.now());
         return account.getPlatformUsername();
+    }
+
+    public void authorizeBrowserHistory(long owner, long id, String username) {
+        PlatformAccount account = owned(owner, id);
+        if (account.getPlatform() != Platform.CODEFORCES || account.getVerificationStatus() != PlatformAccount.Verification.VERIFIED
+                || !account.getPlatformUsername().equalsIgnoreCase(username))
+            throw new ResponseStatusException(FORBIDDEN, "Connect and verify this Codeforces account before importing its history.");
     }
 
     private static void checkCooldown(PlatformAccount account) {
@@ -98,6 +108,24 @@ public class PlatformService {
     }
 
     public void disconnect(long user, long id) { accounts.delete(owned(user, id)); }
+
+    public List<HackerRankAdapter.BadgeProgress> hackerRankBadgeProgress(long user, long id) {
+        PlatformAccount account = owned(user, id);
+        if (account.getPlatform() != Platform.HACKERRANK)
+            throw new ResponseStatusException(BAD_REQUEST, "Badge progress is available for HackerRank accounts.");
+        return ((HackerRankAdapter) adapters.forPlatform(Platform.HACKERRANK)).badgeProgress(account.getPlatformUsername());
+    }
+
+    public AccountView updateCodeforcesProfileCount(long user, String username, int total) {
+        PlatformAccount account = accounts.findByUserIdAndPlatform(user, Platform.CODEFORCES).orElseThrow(() ->
+                new ResponseStatusException(NOT_FOUND, "Connect Codeforces first."));
+        if (account.getVerificationStatus() != PlatformAccount.Verification.VERIFIED
+                || !account.getPlatformUsername().equalsIgnoreCase(username))
+            throw new ResponseStatusException(FORBIDDEN, "The Codeforces profile must match your verified account.");
+        account.setProfileSolvedTotal(total);
+        account.setProfileSolvedAt(Instant.now());
+        return AccountView.from(account);
+    }
 
     private PlatformAccount owned(long user, long id) {
         return accounts.findByIdAndUserId(id, user).orElseThrow(() ->

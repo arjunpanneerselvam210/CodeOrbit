@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
     public record ErrorBody(Instant timestamp, int status, String message) {}
     private ResponseEntity<ErrorBody> error(int status, String message) {
         return ResponseEntity.status(status).body(new ErrorBody(Instant.now(), status, message));
@@ -42,6 +43,7 @@ public class GlobalExceptionHandler {
         if (e instanceof org.springframework.web.ErrorResponse web) {
             return error(web.getStatusCode().value(), web.getBody().getDetail());
         }
+        log.error("Unexpected request failure", e);
         return error(500, "Unable to complete this request");
     }
 }

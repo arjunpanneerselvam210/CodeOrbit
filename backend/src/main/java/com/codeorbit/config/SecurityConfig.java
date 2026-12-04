@@ -21,7 +21,7 @@ public class SecurityConfig {
     @Bean SecurityFilterChain security(HttpSecurity http, TokenService tokens, ObjectMapper json) throws Exception {
         return http.csrf(csrf -> csrf.disable()).cors(cors -> {})
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.requestMatchers("/api/auth/**", "/api/users/*/public", "/api/github/callback").permitAll()
+                .authorizeHttpRequests(a -> a.requestMatchers("/api/users/me/**").authenticated().requestMatchers("/api/auth/**", "/api/users/*/profile", "/api/users/*/avatar", "/api/users/*/heatmap", "/api/users/*/learning-progress", "/api/users/*/followers", "/api/users/*/following", "/api/github/callback").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint((req,res,ex) -> {
                     res.setStatus(401);
@@ -31,9 +31,15 @@ public class SecurityConfig {
                 .addFilterBefore(new JwtFilter(tokens), UsernamePasswordAuthenticationFilter.class).build();
     }
 
-    @Bean CorsConfigurationSource corsConfigurationSource(@Value("${app.frontend-url}") String origin) {
+    @Bean CorsConfigurationSource corsConfigurationSource(@Value("${app.frontend-url}") String origin,
+            @Value("${app.extension-origin:}") String extensionOrigin,
+            @Value("${app.additional-frontend-origin:}") String additionalOrigin) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(origin));
+        var origins = new java.util.ArrayList<String>();
+        origins.add(origin);
+        if (!extensionOrigin.isBlank()) origins.add(extensionOrigin);
+        if (!additionalOrigin.isBlank() && !origins.contains(additionalOrigin)) origins.add(additionalOrigin);
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET","POST","PUT","DELETE","OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization","Content-Type"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

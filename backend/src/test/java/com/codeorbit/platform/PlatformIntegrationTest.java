@@ -33,6 +33,7 @@ class PlatformIntegrationTest {
     static final String INFO = "https://codeforces.com/api/user.info?handles=sample";
     static final String STATUS = "https://codeforces.com/api/user.status?handle=sample";
     static final String LEET = "https://leetcode.com/graphql";
+    static final String GFG = "https://authapi.geeksforgeeks.org/api-get/user-profile-info/?handle=sample&article_count=false&redirect=true";
 
     @BeforeEach void setup() throws Exception {
         upstream = MockRestServiceServer.bindTo(http).build();
@@ -115,7 +116,7 @@ class PlatformIntegrationTest {
         for (int i = 0; i < 2; i++) {
             upstream.reset();
             allowSync(id);
-            reply("https://codeforces.com/api/user.status?handle=sample&from=1&count=50", """
+            reply("https://codeforces.com/api/user.status?handle=sample", """
                     {"status":"OK","result":[{"id":246,"verdict":"OK","programmingLanguage":"Java",
                     "creationTimeSeconds":1700000000,"problem":{"contestId":4,"index":"A","name":"Watermelon","tags":["dp"]}},
                     {"id":247,"verdict":"TESTING"}]}
@@ -129,18 +130,125 @@ class PlatformIntegrationTest {
         send(get("/api/submissions/"+list.at("/items/0/id").asLong()),owner).andExpect(jsonPath("$.sourceCode").isEmpty());
     }
 
+    @Test void importsMoreThanFiftyCodeforcesSubmissions() throws Exception {
+        profile(""); history();
+        long id=body(connect("CODEFORCES")).get("id").asLong();
+        allowSync(id); upstream.reset();
+        var rows=new java.util.ArrayList<Map<String,Object>>();
+        for(int i=1;i<=55;i++) rows.add(Map.of("id",i,"verdict","OK","programmingLanguage","Java", "creationTimeSeconds",1700000000+i,
+                "problem",Map.of("contestId",4,"index","A","name","Watermelon","tags",java.util.List.of())));
+        reply(STATUS,json.writeValueAsString(Map.of("status","OK","result",rows)));
+        send(post(PATH+"/"+id+"/import-submissions"),owner).andExpect(status().isOk())
+                .andExpect(jsonPath("$.imported").value(55)).andExpect(jsonPath("$.truncated").value(false));
+    }
+
+    @Test void browserHistoryRequiresVerifiedOwnerAndDeduplicates() throws Exception {
+        profile(""); history();
+        var account = body(connect("CODEFORCES"));
+        long id = account.get("id").asLong();
+        var entry = new java.util.HashMap<String,Object>(Map.of("platform","CODEFORCES", "platformProblemId","223339C",
+                "title","C - Print from N to 1", "problemUrl","https://codeforces.com/gym/223339/problem/C",
+                "language","C++", "status","ACCEPTED", "externalSubmissionId","339060341",
+                "submittedAt","2025-09-17T10:34:00Z"));
+        String path = PATH+"/"+id+"/import-browser-history";
+        var request = Map.of("username","sample", "submissions",java.util.List.of(entry));
+        send(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)),owner).andExpect(status().isForbidden());
+        upstream.reset(); profile(account.get("verificationCode").asText());
+        send(post(PATH+"/"+id+"/verify"),owner).andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+        send(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)),user()).andExpect(status().isNotFound());
+        for (int i=0;i<2;i++) send(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)),owner)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(1-i)).andExpect(jsonPath("$.duplicates").value(i));
+        entry.put("sourceCode","private source");
+        send(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)),owner).andExpect(status().isBadRequest());
+    }
+
     @Test void duplicateOwnershipAndDisconnect() throws Exception {
-        var account = body(connect("GFG").andExpect(status().isCreated()).andExpect(jsonPath("$.importedTotal").isEmpty()));
-        connect("GFG").andExpect(status().isConflict());
+        var account = body(connect("HACKERRANK").andExpect(status().isCreated()).andExpect(jsonPath("$.importedTotal").isEmpty()));
+        connect("HACKERRANK").andExpect(status().isConflict());
         String base = PATH+"/"+account.get("id").asLong();
         String other = user();
         send(get(PATH),other).andExpect(jsonPath("$.length()").value(0));
         send(post(base+"/verify"),other).andExpect(status().isNotFound());
         send(post(base+"/sync"),other).andExpect(status().isNotFound());
         send(delete(base),other).andExpect(status().isNotFound());
-        send(post(base+"/verify"),owner).andExpect(jsonPath("$.instructions").value("Automatic verification is not available for this platform yet"));
+        reply("https://www.hackerrank.com/rest/contests/master/hackers/sample/profile", "{\"model\":{\"username\":\"sample\",\"short_bio\":\"\"}}");
+        send(post(base+"/verify"),owner).andExpect(jsonPath("$.verificationStatus").value("NOT_VERIFIED"));
         send(delete(base),owner).andExpect(status().isNoContent());
         send(get(PATH),owner).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test void hackerrankVerifiesPublicProfileCode() throws Exception {
+        var account=body(connect("HACKERRANK"));
+        String url="https://www.hackerrank.com/rest/contests/master/hackers/sample/profile";
+        reply(url,"{\"model\":{\"username\":\"sample\",\"short_bio\":\""+account.get("verificationCode").asText()+"\"}}");
+        send(post(PATH+"/"+account.get("id").asLong()+"/verify"),owner).andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+    }
+
+    @Test void hackerrankBadgeProgressIsOwnerOnlyAndDoesNotAggregateBadges() throws Exception {
+        var account=body(connect("HACKERRANK"));
+        String path=PATH+"/"+account.get("id").asLong()+"/hackerrank-badges";
+        send(get(path),user()).andExpect(status().isNotFound());
+        reply("https://www.hackerrank.com/rest/hackers/sample/badges", "{\"status\":true,\"models\":[{\"badge_name\":\"Problem Solving\",\"solved\":3},{\"badge_name\":\"Java\",\"solved\":2}]}");
+        send(get(path),owner).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].badge").value("Problem Solving")).andExpect(jsonPath("$[0].solved").value(3))
+                .andExpect(jsonPath("$[1].solved").value(2));
+    }
+
+    @Test void hackerrankRejectsMalformedBadgeProgress() throws Exception {
+        var account=body(connect("HACKERRANK"));
+        reply("https://www.hackerrank.com/rest/hackers/sample/badges", "{\"status\":true,\"models\":[{\"badge_name\":\"Java\",\"solved\":\"unknown\"}]}");
+        send(get(PATH+"/"+account.get("id").asLong()+"/hackerrank-badges"),owner).andExpect(status().isBadGateway());
+    }
+
+    @Test void hackerrankRejectsMismatchedProfileAndPreservesUnverified() throws Exception {
+        var account=body(connect("HACKERRANK"));
+        reply("https://www.hackerrank.com/rest/contests/master/hackers/sample/profile","{\"model\":{\"username\":\"other\",\"short_bio\":\""+account.get("verificationCode").asText()+"\"}}");
+        send(post(PATH+"/"+account.get("id").asLong()+"/verify"),owner).andExpect(status().isBadGateway());
+        assertThat(body(send(get(PATH),owner)).get(0).get("verificationStatus").asText()).isEqualTo("NOT_VERIFIED");
+    }
+
+    @Test void gfgVerifiesItsProfileName() throws Exception {
+        reply(GFG, "{\"data\":{\"total_problems_solved\":0}}");
+        reply("https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/", "{\"status\":\"success\",\"result\":{}}");
+        var gfg = body(connect("GFG"));
+        upstream.reset();
+        reply(GFG, "{\"data\":{\"name\":\"Sample "+gfg.get("verificationCode").asText()+"\"}}");
+        send(post(PATH+"/"+gfg.get("id")+"/verify"),owner).andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+    }
+
+    @Test void gfgImportsTotalAndPreservesItOnFailure() throws Exception {
+        reply(GFG, "{\"data\":{\"total_problems_solved\":42}}");
+        reply("https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/", "{\"status\":\"success\",\"result\":{}}");
+        var account = body(connect("GFG").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.importedTotal").value(42)).andExpect(jsonPath("$.importedEasy").isEmpty()));
+        long id = account.get("id").asLong();
+        allowSync(id);
+        upstream.reset();
+        reply(GFG, "{\"data\":{}}");
+        send(post(PATH+"/"+id+"/sync"), owner).andExpect(status().isOk())
+                .andExpect(jsonPath("$.connectionStatus").value("ERROR"))
+                .andExpect(jsonPath("$.importedTotal").value(42));
+    }
+
+    @Test void gfgImportsDifficultyOnlyWhenGroupsMatchTotal() throws Exception {
+        String submissions = "https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/";
+        reply(GFG, "{\"data\":{\"total_problems_solved\":4}}");
+        reply(submissions, "{\"status\":\"success\",\"result\":{\"Basic\":{\"1\":{}},\"Easy\":{\"2\":{},\"3\":{}},\"Medium\":{\"4\":{}}}}");
+        var account = body(connect("GFG").andExpect(status().isCreated()).andExpect(jsonPath("$.importedTotal").value(4))
+                .andExpect(jsonPath("$.importedEasy").value(2)).andExpect(jsonPath("$.importedMedium").value(1))
+                .andExpect(jsonPath("$.importedHard").value(0)));
+        long id = account.get("id").asLong();
+        allowSync(id);
+        upstream.reset();
+        reply(GFG, "{\"data\":{\"total_problems_solved\":4}}");
+        reply(submissions, "{\"status\":\"success\",\"result\":{\"Easy\":{\"2\":{}}}}");
+        send(post(PATH+"/"+id+"/sync"),owner).andExpect(jsonPath("$.importedTotal").value(4))
+                .andExpect(jsonPath("$.importedEasy").isEmpty());
+    }
+
+    @Test void codechefConnectionsAreRetired() throws Exception {
+        connect("CODECHEF").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("CodeChef integration has been retired."));
     }
 
     @Test void leetcodeReadsCountsAndVerifiesWithBio() throws Exception {
@@ -160,4 +268,20 @@ class PlatformIntegrationTest {
         connect("LEETCODE").andExpect(status().isCreated()).andExpect(jsonPath("$.importedTotal").isEmpty())
                 .andExpect(jsonPath("$.connectionStatus").value("ERROR"));
     }
+    @Test void codeforcesProfileTotalRequiresVerifiedMatchingAccount() throws Exception {
+        profile(""); history();
+        var account=body(connect("CODEFORCES"));
+        String payload=json.writeValueAsString(Map.of("username","sample","total",39));
+        send(post(PATH+"/codeforces/profile-count").contentType(MediaType.APPLICATION_JSON).content(payload),owner)
+                .andExpect(status().isForbidden());
+        upstream.reset();profile(account.get("verificationCode").asText());
+        send(post(PATH+"/"+account.get("id").asLong()+"/verify"),owner).andExpect(status().isOk());
+        send(post(PATH+"/codeforces/profile-count").contentType(MediaType.APPLICATION_JSON).content(payload),owner)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profileSolvedTotal").value(39))
+                .andExpect(jsonPath("$.importedTotal").value(2));
+        send(post(PATH+"/codeforces/profile-count").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("username","someone-else","total",39))),owner).andExpect(status().isForbidden());
+        send(post(PATH+"/codeforces/profile-count").contentType(MediaType.APPLICATION_JSON).content(payload),user()).andExpect(status().isNotFound());
+    }
+
 }

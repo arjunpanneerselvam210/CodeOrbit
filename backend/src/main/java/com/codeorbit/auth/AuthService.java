@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.*;
 import java.util.*;
-import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,7 +15,6 @@ import static org.springframework.http.HttpStatus.*;
 @Service
 @Transactional
 public class AuthService {
-    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private final UserRepository users;
     private final UserService profiles;
     private final ResetRepository resets;
@@ -24,10 +22,11 @@ public class AuthService {
     private final JwtUtil jwt;
     private final TokenService tokens;
     private final String frontend;
+    private final ResetDelivery resetDelivery;
 
     public AuthService(UserRepository users, UserService profiles, ResetRepository resets,
                        BCryptPasswordEncoder encoder, JwtUtil jwt, TokenService tokens,
-                       @Value("${app.frontend-url}") String frontend) {
+                       @Value("${app.frontend-url}") String frontend, ResetDelivery resetDelivery) {
         this.users = users;
         this.profiles = profiles;
         this.resets = resets;
@@ -35,6 +34,7 @@ public class AuthService {
         this.jwt = jwt;
         this.tokens = tokens;
         this.frontend = frontend;
+        this.resetDelivery = resetDelivery;
     }
 
     public record Session(String accessToken, String refreshToken, ProfileView user) {}
@@ -72,7 +72,7 @@ public class AuthService {
             token.setTokenHash(JwtUtil.hash(raw));
             token.setExpiresAt(Instant.now().plus(Duration.ofMinutes(30)));
             resets.save(token);
-            log.info("Development password reset link: {}/reset-password?token={}", frontend, raw);
+            resetDelivery.send(user.getEmail(), frontend + "/reset-password?token=" + raw);
         });
     }
 
