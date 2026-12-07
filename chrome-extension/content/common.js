@@ -28,7 +28,7 @@
       return result;
     });
   }
-  function toast(text,{url,retry}={}) {
+  function toast(text,{url,retry,expected}={}) {
     const r=container();r.querySelector(".toast")?.remove();
     const box=document.createElement("div");box.className="toast";box.setAttribute("role","status");
     const p=document.createElement("p");p.textContent=text;box.append(p);
@@ -40,10 +40,12 @@
     }
     if (retry) {
       const b=document.createElement("button");b.textContent="Retry";
-      b.addEventListener("click",async()=>{b.disabled=true;try{const result=await message("RETRY");toast(result.text,{url:result.url,retry:result.kind==="error"});}catch(e){toast(e.message,{retry:true});}});
+      b.addEventListener("click",async()=>{b.disabled=true;try{const result=await message("RETRY",{expected});toast(result.text,{url:result.url,retry:result.kind==="error",expected});}catch(e){toast(e.message,{retry:true,expected});}});
       box.append(b);
+      const dismiss=document.createElement("button");dismiss.textContent="Dismiss";
+      dismiss.addEventListener("click",()=>box.remove());box.append(dismiss);
     }
-    r.append(box);setTimeout(()=>box.remove(),6000);
+    r.append(box);if (!retry) setTimeout(()=>box.remove(),6000);
   }
   function dialog(title,description,choices,notes=false) {
     return new Promise(resolve=>{
@@ -53,7 +55,7 @@
       const p=document.createElement("p");p.textContent=description;box.append(h,p);
       let textarea;
       if (notes) {
-        const label=document.createElement("label");label.textContent="Notes / approach (optional)";
+        const label=document.createElement("label");label.textContent=typeof notes === "string" ? notes : "Notes / approach (optional)";
         textarea=document.createElement("textarea");label.append(textarea);box.append(label);
       }
       const buttons=document.createElement("div");buttons.className="buttons";
@@ -87,15 +89,22 @@
         const retry=await message("SUBMIT",{submission:{...submission,conflictAction:choice.value},key:claim.key});
         result=retry.result;
       }
-      toast(push?result.text:"Submission saved. GitHub push skipped.",{url:result.url,retry:result.kind==="error"});
+      toast(push?result.text:"Submission saved. GitHub push skipped.",{url:result.url,retry:result.kind==="error",expected:submission});
     } catch(e) {
       if (claim?.key) await message("RELEASE",{key:claim.key}).catch(()=>{});
-      toast(e.message,{retry:!!claim?.submission});
+      toast(e.message,{retry:!!claim?.submission,expected:claim?.submission});
     }
+  }
+  async function captureWithPastedSource(submission) {
+    const choice=await dialog("Paste your accepted solution", "HackerRank did not allow CodeOrbit to read the editor. Copy your accepted code and paste it below.",
+      [{label:"Cancel",value:"cancel"},{label:"Continue",value:"continue",primary:true}], "Solution code");
+    if (choice.value!=="continue") return;
+    if (!choice.note.trim()) { toast("No code was entered. The submission was not pushed."); return; }
+    await capture({...submission,sourceCode:choice.note});
   }
   function language(raw) {
     const value=raw.trim();
-    if (/^(gnu )?c\+\+/i.test(value)) return "C++";
+    if (/^(?:(?:gnu )?c\+\+|cpp\b)/i.test(value)) return "C++";
     if (/^java\b/i.test(value)) return "Java";
     if (/^(pypy|python)/i.test(value)) return "Python";
     if (/^(gnu )?c(\d|\s|$)/i.test(value)) return "C";
@@ -106,5 +115,5 @@
     if (/^(go\b|golang)/i.test(value)) return "Go";
     return value;
   }
-  globalThis.codeOrbitUI={capture,toast,language};
+  globalThis.codeOrbitUI={capture,captureWithPastedSource,toast,language};
 })();

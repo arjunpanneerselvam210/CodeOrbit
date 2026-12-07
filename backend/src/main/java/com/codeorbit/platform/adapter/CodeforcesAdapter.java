@@ -20,7 +20,9 @@ public class CodeforcesAdapter implements PlatformAdapter {
     }
 
     public JsonNode publicSubmissions(String username) {
-        return result("user.status?handle={user}", username);
+        // The importer processes at most 10,000 entries. Fetch one extra to
+        // report truncation without downloading an account's entire history.
+        return result("user.status?handle={user}&from=1&count=10001", username);
     }
 
     static PlatformStats counts(JsonNode submissions, String url) {

@@ -15,6 +15,7 @@ import static org.springframework.http.HttpStatus.*;
 
 @Service
 public class GithubSyncService {
+    private static final String MISSING_STATEMENT = "Problem statement unavailable. Follow the problem link above.";
     public enum Action { KEEP_BOTH, REPLACE, SKIP }
     public record SyncView(String status, String filePath, String commitUrl, String message,
                            String code, String existingFile, List<String> options) {}
@@ -28,12 +29,15 @@ public class GithubSyncService {
     private final SyncStore records;
     private final GithubAccountService accountService;
     private final GithubClient github;
+    private final LeetCodeProblemDetails problemDetails;
+    private final PlatformProblemStatements platformStatements;
     private final com.codeorbit.notification.PushService push;
     private final GithubPathBuilder paths = new GithubPathBuilder();
     public GithubSyncService(EntityManager db, UserRepository users, GithubStore accounts, RepositoryStore repositories,
-                             SyncStore records, GithubAccountService accountService, GithubClient github, com.codeorbit.notification.PushService push) {
+                             SyncStore records, GithubAccountService accountService, GithubClient github, com.codeorbit.notification.PushService push,
+                             LeetCodeProblemDetails problemDetails, PlatformProblemStatements platformStatements) {
         this.db=db;this.users=users;this.accounts=accounts;this.repositories=repositories;this.records=records;
-        this.accountService=accountService;this.github=github;this.push=push;
+        this.accountService=accountService;this.github=github;this.push=push;this.problemDetails=problemDetails;this.platformStatements=platformStatements;
     }
     @Transactional
     public SyncView sync(long owner, long submissionId, Action action, boolean automatic) {
@@ -96,9 +100,21 @@ public class GithubSyncService {
     private SyncView push(GithubSyncRecord record, GithubAccount account, Action action) {
         Submission s=record.getSubmission(); var problem=s.getProblem(); var repo=record.getRepository();
         String token=accountService.token(account);
-        String folder=paths.folder(s.getPlatform(),problem.getPlatformProblemId(),problem.getTitle());
-        String base=paths.solution(s.getPlatform(),problem.getPlatformProblemId(),problem.getTitle(),s.getLanguage(),1);
+        var details=problemDetails.fetch(problem);
+        details.ifPresent(data -> {
+            if (problem.getDifficulty() == null)
+                problem.setDifficulty(com.codeorbit.problem.Difficulty.valueOf(data.difficulty().toUpperCase(java.util.Locale.ROOT)));
+            if (!data.topics().isEmpty()) {
+                var topics=db.createQuery("from Topic where name in :names", com.codeorbit.problem.Topic.class)
+                        .setParameter("names", data.topics()).getResultList();
+                problem.getTopics().addAll(topics);
+            }
+        });
+        String pathId=details.map(LeetCodeProblemDetails.Details::number).orElse(problem.getPlatformProblemId());
+        String folder=paths.folder(s.getPlatform(),pathId,problem.getTitle());
+        String base=paths.solution(s.getPlatform(),pathId,problem.getTitle(),s.getLanguage(),s.getSubmittedAt(),1);
         String chosen=record.getFilePath();
+        if (chosen!=null) folder=chosen.substring(0,chosen.lastIndexOf('/'));
         JsonNode existing=null;
         if (chosen==null) {
             existing=github.contents(token,repo.getOwnerLogin(),repo.getRepositoryName(),base,repo.getDefaultBranch());
@@ -118,16 +134,19 @@ public class GithubSyncService {
             chosen=base;
             if (existing!=null && action==Action.KEEP_BOTH) {
                 int version=2;
-                while (true) {
-                    chosen=paths.solution(s.getPlatform(),problem.getPlatformProblemId(),problem.getTitle(),s.getLanguage(),version++);
+                boolean available=false;
+                while (version <= 21) {
+                    chosen=paths.solution(s.getPlatform(),pathId,problem.getTitle(),s.getLanguage(),s.getSubmittedAt(),version++);
                     JsonNode candidate=github.contents(token,repo.getOwnerLogin(),repo.getRepositoryName(),chosen,repo.getDefaultBranch());
-                    if (candidate==null) break;
+                    if (candidate==null) { available=true; break; }
                     if (SubmissionService.hash(GithubClient.decode(candidate)).equals(s.getCodeHash())) {
                         record.setSyncStatus(GithubSyncRecord.Status.SKIPPED);record.setFilePath(chosen);
                         record.setLastError("Already synced, no changes.");
                         return view("SKIPPED",chosen,null,record.getLastError());
                     }
                 }
+                if (!available)
+                    throw new IllegalStateException("Too many existing versions of this solution.");
                 existing=null;
             }
             record.setFilePath(chosen);
@@ -151,19 +170,51 @@ public class GithubSyncService {
         String old=readme==null?"":GithubClient.decode(readme);
         String marker="<!-- codeorbit-submission-"+s.getId()+" -->";
         if (!old.contains(marker)) {
-            String text=readme(old,s,marker);
+            var statement = (old.isBlank() || hasGeneratedPlaceholder(old) || hasLegacyCodeChefReadme(old, s)) && s.getPlatform()!=com.codeorbit.platform.Platform.LEETCODE
+                    ? platformStatements.fetch(problem) : Optional.<PlatformProblemStatements.Details>empty();
+            statement.map(PlatformProblemStatements.Details::difficulty).filter(Objects::nonNull)
+                    .map(value -> value.toUpperCase(Locale.ROOT))
+                    .filter(value -> Set.of("EASY", "MEDIUM", "HARD").contains(value))
+                    .filter(value -> problem.getDifficulty() == null)
+                    .ifPresent(value -> problem.setDifficulty(com.codeorbit.problem.Difficulty.valueOf(value)));
+            String text=readme(old,s,marker,details,statement);
             github.putContents(token,repo.getOwnerLogin(),repo.getRepositoryName(),readmePath,repo.getDefaultBranch(),
                     "Update notes for "+problem.getTitle(),text,readme==null?null:readme.path("sha").asText());
         }
         record.setSyncStatus(GithubSyncRecord.Status.SYNCED);record.setLastError(null);record.setSyncedAt(Instant.now());
         return view("SYNCED",chosen,record.getCommitUrl(),"Solution synced.");
     }
-    static String readme(String previous, Submission submission, String marker) {
+    private static boolean hasGeneratedPlaceholder(String readme) {
+        return readme.startsWith("# [") && readme.contains("\n\n---\n\n" + MISSING_STATEMENT + "\n")
+                && readme.contains("<!-- codeorbit-submission-");
+    }
+    private static boolean hasLegacyCodeChefReadme(String readme, Submission submission) {
+        var p = submission.getProblem();
+        return submission.getPlatform() == com.codeorbit.platform.Platform.CODECHEF
+                && readme.startsWith("# " + p.getTitle() + "\n\nPlatform: CODECHEF\n\n")
+                && readme.contains("\n\nProblem: " + p.getProblemUrl() + "\n")
+                && !readme.contains("\n## Problem statement\n");
+    }
+    static String readme(String previous, Submission submission, String marker, Optional<LeetCodeProblemDetails.Details> details, Optional<PlatformProblemStatements.Details> platformStatement) {
         var p=submission.getProblem();
-        String intro=previous.isBlank()?"# "+p.getTitle()+"\n\nPlatform: "+submission.getPlatform()+"\n\nDifficulty: "+
-                (p.getDifficulty()==null?"Not available":p.getDifficulty())+"\n\nProblem: "+p.getProblemUrl()+"\n":previous;
-        return intro.stripTrailing()+"\n\n"+marker+"\n## "+submission.getLanguage()+" — "+submission.getSubmittedAt()+"\n\n"+
-                (submission.getApproachNote()==null || submission.getApproachNote().isBlank()?"No notes provided.":submission.getApproachNote())+"\n";
+        String difficulty=platformStatement.map(PlatformProblemStatements.Details::difficulty)
+                .or(() -> details.map(LeetCodeProblemDetails.Details::difficulty))
+                .orElse(p.getDifficulty()==null?"Not available":p.getDifficulty().toString());
+        {
+            String heading=details.map(d->d.number()+". ").orElse("")+p.getTitle();
+            String statement=details.map(LeetCodeProblemDetails.Details::statement).or(() -> platformStatement.map(PlatformProblemStatements.Details::statement))
+                    .orElse(MISSING_STATEMENT);
+            String intro=previous.isBlank()?"# ["+heading+"]("+p.getProblemUrl()+")\n\n## "+difficulty+"\n\n---\n\n"+statement+"\n":previous;
+            if (hasGeneratedPlaceholder(intro) && !statement.equals(MISSING_STATEMENT))
+                intro=intro.replace("\n\n---\n\n" + MISSING_STATEMENT + "\n", "\n\n---\n\n" + statement + "\n");
+            if (hasLegacyCodeChefReadme(intro, submission) && !statement.equals(MISSING_STATEMENT)) {
+                String link = "\n\nProblem: " + p.getProblemUrl() + "\n";
+                intro = intro.replace(link, link + "\n## Problem statement\n\n" + statement + "\n");
+            }
+            String note=submission.getApproachNote();
+            return intro.stripTrailing()+"\n\n"+marker+"\n"+
+                    (note==null || note.isBlank()?"":"\n## "+submission.getLanguage()+" — "+submission.getSubmittedAt()+"\n\n"+note+"\n");
+        }
     }
     private SyncView fail(GithubSyncRecord record,String error) {
         record.setSyncStatus(GithubSyncRecord.Status.FAILED);record.setLastError(error);

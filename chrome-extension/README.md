@@ -14,7 +14,9 @@
 ## Platform limitations
 
 - LeetCode and Codeforces: accepted submission detail pages are supported; layout and ownership selectors may change. Codeforces gym pages may restrict access.
-- GeeksforGeeks and HackerRank: selected practice pages capture accepted code. Each was tested with one language and page; other editor layouts and languages remain unverified. The CodeChef integration is retired; existing historical records remain in CodeOrbit.
+- GeeksforGeeks and HackerRank: selected practice pages capture accepted code. Each was tested with one language and page; other editor layouts and languages remain unverified. CodeChef capture and GitHub sync were tested with a Java practice submission.
+- If HackerRank accepts a submission but its editor does not expose the code, CodeOrbit can ask you to paste the accepted code. This fallback has automated coverage and requires a live test after the extension is reloaded.
 - Capture and GitHub sync require an active CodeOrbit session, a configured backend, and a working GitHub connection. Imported history without source cannot be pushed. Use a test repository before relying on changes.
+- New syncs use `Platform/problem-slug/problem-slug-MM-DD-YYYY-HH-mm-ss.ext` with UTC timestamps. CodeOrbit retrieves available platform questions for `README.md`, and adds available LeetCode numbers to folder names. Retrieval is best effort; when a statement is unavailable, the README links to the problem instead. Existing GitHub files are not moved.
 
 Run `npm test` in this directory for the extension checks. See the root README for GitHub and backend setup.

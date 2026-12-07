@@ -103,7 +103,7 @@ public class AnalyticsController {
         var accounts=db.createQuery("from PlatformAccount p where p.user.id=:user",PlatformAccount.class).setParameter("user",user).getResultList();
         var platformRows=accounts.stream().filter(a->filter==null||a.getPlatform()==filter).map(a->{
             Map<String,Object> row=new LinkedHashMap<>();row.put("platform",a.getPlatform());row.put("importedTotal",a.getImportedTotal());
-            row.put("profileSolvedTotal",a.getProfileSolvedTotal());row.put("profileSolvedAt",a.getProfileSolvedAt());
+            row.put("importedEasy",a.getImportedEasy());row.put("importedMedium",a.getImportedMedium());row.put("importedHard",a.getImportedHard());row.put("profileSolvedTotal",a.getProfileSolvedTotal());row.put("profileSolvedAt",a.getProfileSolvedAt());
             row.put("trackedTotal",solved.stream().filter(p->p.getProblem().getPlatform()==a.getPlatform()).count());row.put("lastSyncedAt",a.getLastSyncedAt());return row;
         }).toList();
         var series=new TreeMap<LocalDate,Long>();for(var p:solved){var date=p.getFirstAcceptedAt().atZone(ZoneId.of(owner.getTimezone())).toLocalDate();if(YearMonth.from(date).equals(YearMonth.from(today)))series.merge(date,1L,Long::sum);}

@@ -24,6 +24,7 @@ class ExtensionSubmissionTest {
     @Autowired UserRepository users;
     @Autowired jakarta.persistence.EntityManager db;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test void corsAllowsOnlyConfiguredExtensionOrigin() throws Exception {
         mvc.perform(options("/api/submissions")
@@ -40,11 +41,12 @@ class ExtensionSubmissionTest {
 
     @Test void importedMetadataCanReceiveSourceOnceWithoutChangingCounters() throws Exception {
         String name="x"+UUID.randomUUID().toString().replace("-","").substring(0,12);
-        var register=Map.of("fullName",name,"username",name,"email",name+"@example.com","password","password1","confirmPassword","password1");
+        var register=Map.of("fullName",name,"username",name,"email",name+"@example.com","password","testing-pass-123","confirmPassword","testing-pass-123");
         var response=mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(register)))
                 .andExpect(status().isCreated()).andReturn();
         var session=json.readTree(response.getResponse().getContentAsByteArray());
         String token=session.path("accessToken").asText();long user=session.path("user").path("id").asLong();
+        com.codeorbit.TestPlatforms.connect(jdbc,user,Platform.CODEFORCES);
         tx.executeWithoutResult(status -> {
             db.createNativeQuery("insert into problems (platform,platform_problem_id,title,problem_url) values ('CODEFORCES','4A','Watermelon','https://codeforces.com/contest/4/problem/A') on conflict do nothing").executeUpdate();
             db.createNativeQuery("insert into submissions (user_id,problem_id,platform,external_submission_id,language,status,submitted_at,created_at) select :u,id,'CODEFORCES','1234','Java','ACCEPTED',current_timestamp,current_timestamp from problems where platform='CODEFORCES' and platform_problem_id='4A'").setParameter("u",user).executeUpdate();

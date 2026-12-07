@@ -2,18 +2,27 @@ package com.codeorbit.github;
 
 import com.codeorbit.platform.Platform;
 import java.util.Base64;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class GithubUtilitiesTest {
     @Test void buildsPathsAndSuffixes() {
         var paths = new GithubPathBuilder();
-        assertThat(paths.solution(Platform.LEETCODE, "1", "Two: Sum", "Java", 1))
-                .isEqualTo("Leetcode/1. Two Sum/Two Sum.java");
-        assertThat(paths.solution(Platform.CODEFORCES, "4A", "Watermelon", "C++", 2))
-                .isEqualTo("Codeforces/4A. Watermelon/Watermelon (2).cpp");
-        assertThat(paths.solution(Platform.GFG, "", "Reverse Array", "unknown", 3))
-                .isEqualTo("GeeksForGeeks/Reverse Array/Reverse Array (3).txt");
+        Instant time = Instant.parse("2026-09-09T14:39:30Z");
+        assertThat(paths.solution(Platform.LEETCODE, "1", "Two: Sum", "Java", time, 1))
+                .isEqualTo("Leetcode/0001-two-sum/0001-two-sum-09-09-2026-14-39-30.java");
+        assertThat(paths.solution(Platform.CODEFORCES, "4A", "Watermelon", "C++", time, 2))
+                .isEqualTo("Codeforces/4a-watermelon/4a-watermelon-09-09-2026-14-39-30 (2).cpp");
+        assertThat(paths.solution(Platform.LEETCODE, "1", "Two Sum", "cpp", time, 1))
+                .isEqualTo("Leetcode/0001-two-sum/0001-two-sum-09-09-2026-14-39-30.cpp");
+        assertThat(paths.solution(Platform.GFG, "", "Reverse Array", "unknown", time, 3))
+                .isEqualTo("GeeksForGeeks/reverse-array/reverse-array-09-09-2026-14-39-30 (3).txt");
+        assertThat(paths.folder(Platform.LEETCODE,"two-sum","Two Sum")).isEqualTo("Leetcode/two-sum");
+        assertThat(paths.folder(Platform.CODECHEF,"x","Two Sum")).isEqualTo("CodeChef/two-sum");
+        assertThat(paths.folder(Platform.HACKERRANK,"x","Solve Me First")).isEqualTo("HackerRank/solve-me-first");
+        assertThat(paths.solution(Platform.LEETCODE,"1","Two Sum","Java",time.plusSeconds(1),1))
+                .isNotEqualTo(paths.solution(Platform.LEETCODE,"1","Two Sum","Java",time,1));
         assertThatThrownBy(() -> paths.folder(Platform.LEETCODE, "1", ".."))
                 .isInstanceOf(IllegalArgumentException.class);
     }

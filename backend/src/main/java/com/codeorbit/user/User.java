@@ -18,7 +18,8 @@ public class User {
     private String username;
     @Column(nullable = false, unique = true)
     private String email;
-    private String phone;
+    @Column(nullable = false)
+    private boolean emailVerified;
     @Column(nullable = false)
     private String passwordHash;
     @Column(nullable = false)

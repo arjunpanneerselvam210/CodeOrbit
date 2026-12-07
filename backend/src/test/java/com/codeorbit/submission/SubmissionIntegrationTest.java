@@ -33,9 +33,11 @@ class SubmissionIntegrationTest {
     }
     private JsonNode account() throws Exception {
         String name="s"+UUID.randomUUID().toString().replace("-","").substring(0,12);
-        var data=Map.of("fullName",name,"username",name,"email",name+"@example.com","password","secret123","confirmPassword","secret123");
-        return body(mvc.perform(post("/api/auth/register").contentType("application/json")
+        var data=Map.of("fullName",name,"username",name,"email",name+"@example.com","password","testing-pass-123","confirmPassword","testing-pass-123");
+        JsonNode session=body(mvc.perform(post("/api/auth/register").contentType("application/json")
                 .content(json.writeValueAsBytes(data))).andExpect(status().isCreated()));
+        com.codeorbit.TestPlatforms.connectAll(db,session.path("user").path("id").asLong());
+        return session;
     }
     private JsonNode body(ResultActions res) throws Exception {
         return json.readTree(res.andReturn().getResponse().getContentAsByteArray());
@@ -55,6 +57,11 @@ class SubmissionIntegrationTest {
         return call(post(PATH).contentType("application/json").content(json.writeValueAsBytes(m)),access);
     }
     private int count(String sql) { return db.queryForObject(sql,Integer.class,user); }
+
+    @Test void savingRequiresConnectedPlatform() throws Exception {
+        db.update("delete from platform_accounts where user_id=? and platform='LEETCODE'",user);
+        submit(input("unconnected","ACCEPTED"),token).andExpect(status().isForbidden());
+    }
 
     @Test void retriesAndRepeatedSolvesKeepCountersAndEarliestDateCorrect() throws Exception {
         db.update("update users set timezone='Asia/Kolkata' where id=?",user);
@@ -92,6 +99,9 @@ class SubmissionIntegrationTest {
         call(get(PATH),other).andExpect(jsonPath("$.totalItems").value(0));
         var bad=input("three","ACCEPTED");bad.put("sourceCode","  ");submit(bad,token).andExpect(status().isBadRequest());
         bad.put("sourceCode","x");bad.put("problemUrl","javascript:alert(1)");submit(bad,token).andExpect(status().isBadRequest());
+        bad.put("problemUrl","https://leetcode.com.attacker.example/problems/example");submit(bad,token).andExpect(status().isBadRequest());
+        bad.put("problemUrl","https://codeforces.com/problemset/problem/1/A");submit(bad,token).andExpect(status().isBadRequest());
+        bad.put("problemUrl","https://example@leetcode.com/problems/test");submit(bad,token).andExpect(status().isBadRequest());
         call(get(PATH).param("from","2025-01-02").param("to","2025-01-01"),token).andExpect(status().isBadRequest());
     }
     @Test void concurrentRetriesAndSharedProblemCreation() throws Exception {
@@ -121,6 +131,10 @@ class SubmissionIntegrationTest {
                 .andExpect(jsonPath("$.totalProblems").value(1)).andExpect(jsonPath("$.acceptedSubmissions").value(3));
         call(get("/api/activity/heatmap").param("year","2025"),token).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].total").value(3)).andExpect(jsonPath("$[0].perPlatform.LEETCODE").value(3));
+        var topicData=body(call(get("/api/analytics/topics"),token).andExpect(status().isOk()));
+        assertThat(topicData.path("topics").findValues("topic")).anyMatch(v -> v.asText().equals("Arrays"));
+        assertThat(topicData.path("topics").findValues("count")).anyMatch(v -> v.asLong()==1);
+        call(get("/api/analytics/monthly").param("year","2025"),token).andExpect(jsonPath("$[0].solved").value(1));
         call(get("/api/analytics/languages"),token).andExpect(jsonPath("$.basis").value("accepted submissions"))
                 .andExpect(jsonPath("$.languages[0].percentage").value(100.0));
         call(get("/api/analytics/dashboard").param("platform","CODEFORCES"),token)
@@ -128,6 +142,22 @@ class SubmissionIntegrationTest {
         String other=account().get("accessToken").asText();
         call(get("/api/analytics/dashboard"),other).andExpect(jsonPath("$.totalProblems").value(0));
         call(get("/api/activity/heatmap").param("year","2025"),other).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test void laterSubmissionsCannotChangeSharedProblemMetadata() throws Exception {
+        var original=input("metadata-replay","ACCEPTED");
+        original.remove("difficulty"); original.put("topics",List.of());
+        submit(original,token).andExpect(status().isCreated());
+        var enriched=input("metadata-replay","ACCEPTED");
+        submit(enriched,token).andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(true));
+        String other=account().get("accessToken").asText();
+        var otherSubmission=input("metadata-other","ACCEPTED");
+        otherSubmission.put("title","Untrusted replacement");
+        submit(otherSubmission,other).andExpect(status().isCreated());
+        assertThat(count("select count(*) from submissions where user_id=?")).isOne();
+        call(get(PATH).param("topic","Arrays").param("difficulty","MEDIUM"),token)
+                .andExpect(jsonPath("$.totalItems").value(0));
+        assertThat(db.queryForObject("select title from problems where platform_problem_id=?",String.class,key)).isEqualTo("Water bucket");
     }
 
     @Test void replayWithMatchingSourceCorrectsHistoricalDateWithoutDuplicating() throws Exception {
@@ -179,6 +209,17 @@ class SubmissionIntegrationTest {
         call(put("/api/notifications/read-all"),token).andExpect(status().isOk());
         call(get("/api/notifications"),token).andExpect(jsonPath("$.unread").value(0));
         call(get("/api/notifications"),other).andExpect(jsonPath("$.unread").value(0));
+    }
+
+    @Test void notificationsCanOnlyBeDeletedByTheirOwner() throws Exception {
+        db.update("insert into notifications (user_id, type, message, read, created_at) values (?, 'GENERAL', 'Test notification', false, current_timestamp)", user);
+        long id = db.queryForObject("select id from notifications where user_id=? and message='Test notification'", Long.class, user);
+        String other = account().get("accessToken").asText();
+        call(delete("/api/notifications/" + id), other).andExpect(status().isNotFound());
+        call(get("/api/notifications"), token).andExpect(jsonPath("$.unread").value(1));
+        call(delete("/api/notifications/" + id), token).andExpect(status().isNoContent());
+        call(get("/api/notifications"), token).andExpect(jsonPath("$.unread").value(0)).andExpect(jsonPath("$.items.length()").value(0));
+        call(delete("/api/notifications/" + id), token).andExpect(status().isNotFound());
     }
 
     @Test void acceptedActivityPreventsDailyReminder() throws Exception {

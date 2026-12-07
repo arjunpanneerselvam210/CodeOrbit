@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 
-async function exercise(script,{accepted=true,own=true,code=true,avatar=false,timestamp="submitted at Dec 02, 2026 13:54"}={}) {
+async function exercise(script,{accepted=true,own=true,code=true,avatar=false,timestamp="submitted at Dec 02, 2026 13:54",historyOwner='owner',historyRow=true,apiOwner=null,apiPages=null,apiRequests=[]}={}) {
   let capture=null;
   const codeforces=script==="codeforces";
   const nodes=codeforces?{
@@ -24,10 +24,37 @@ async function exercise(script,{accepted=true,own=true,code=true,avatar=false,ti
   const url=codeforces?"https://codeforces.com/contest/4/submission/123":"https://leetcode.com/submissions/detail/123/";
   const document={querySelector:s=>nodes[s],querySelectorAll:()=>timestamp?[{textContent:timestamp}]:[],documentElement:{}};
   const context={document,location:new URL(url),URL,console:{info(){}},setTimeout,
+    fetch:async url=>{apiRequests.push(new URL(url).searchParams.get('from'));return {ok:true,url, text:async()=>'',json:async()=>({status:'OK',result:apiPages ? (apiPages[new URL(url).searchParams.get('from')]||[]) : apiOwner?[{id:123,verdict:'OK',creationTimeSeconds:1796536978,author:{members:[{handle:apiOwner}]}}]:[]})}},
+    DOMParser:class {parseFromString(){return {querySelector:s=>s.startsWith('#header')?{getAttribute:()=>'/profile/'+historyOwner}:historyRow?{querySelectorAll:()=>[{}, {textContent:'Dec/02/2026 13:54 UTC+5.5'}]}:null}}},
     MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{capture=s;},toast(){},language:x=>x.trim()}};
   vm.runInNewContext(await readFile(new URL("../content/"+script+".js",import.meta.url),"utf8"),context);
+  await new Promise(resolve=>setImmediate(resolve));
   return capture;
 }
+test('Codeforces rejects timestamps from another account or an unrelated history',async()=>{
+  assert.equal(await exercise('codeforces',{historyOwner:'someone-else'}),null);
+  assert.equal(await exercise('codeforces',{historyRow:false}),null);
+  assert.equal((await exercise('codeforces')).submittedAt,'2026-12-02T08:24:00.000Z');
+});
+test('Codeforces uses the public API timestamp only for the matching account and submission',async()=>{
+  assert.equal((await exercise('codeforces',{apiOwner:'owner',historyRow:false})).submittedAt,'2026-12-06T06:02:58.000Z');
+  assert.equal(await exercise('codeforces',{apiOwner:'someone-else',historyRow:false}),null);
+});
+test('Codeforces recovers an older submission timestamp without accepting another author',async()=>{
+  const first=Array.from({length:100},(_,i)=>({id:1000+i}));
+  const older={id:123,verdict:'OK',creationTimeSeconds:1796536978,author:{members:[{handle:'owner'}]}};
+  const apiRequests=[];
+  const result=await exercise('codeforces',{historyRow:false,apiPages:{1:first,101:[older]},apiRequests});
+  assert.equal(result.submittedAt,'2026-12-06T06:02:58.000Z');
+  assert.deepEqual(apiRequests,['1','101']);
+  older.author.members[0].handle='someone-else';
+  assert.equal(await exercise('codeforces',{historyRow:false,apiPages:{1:first,101:[older]}}),null);
+});
+test('Codeforces avoids an older-history request when recent results are complete',async()=>{
+  const apiRequests=[];
+  await exercise('codeforces',{historyRow:false,apiPages:{1:[{id:999}]},apiRequests});
+  assert.deepEqual(apiRequests.filter(Boolean),['1']);
+});
 for (const platform of ["codeforces","leetcode"]) {
   test(platform+" captures only an accepted submission belonging to the signed-in user",async()=>{
     assert.equal((await exercise(platform)).status,"ACCEPTED");
@@ -37,20 +64,31 @@ for (const platform of ["codeforces","leetcode"]) {
   });
 }
 
-test("Codeforces reads the live problemset submission layout and preserves source lines",async()=>{
+async function codeforcesDetail(time){
   let captured;
   const profile={getAttribute:()=>"/profile/owner"};
   const problem={href:"https://codeforces.com/problemset/problem/2276/A",textContent:"2276A",getAttribute:()=>"A - Perfect Sandwiches"};
-  const cells=[{textContent:"400763529"}, {}, {}, {textContent:"C++23"}];
+  const cells=[{textContent:"400763529"}, {textContent:time}, {}, {textContent:"C++23"}];
   const row={querySelectorAll:()=>cells,querySelector:s=>s.includes("verdict")?{textContent:"Accepted"}:s.includes("profile")?profile:problem};
   const source={textContent:"firstsecond",querySelectorAll:()=>[{textContent:"first"},{textContent:"second"}]};
   const document={documentElement:{},querySelector:s=>s==="tr.highlighted-row"?row:s==="a[href$='/logout']"?{parentElement:{querySelector:()=>profile}}:s==="#program-source-text"?source:null};
   const context={document,location:new URL("https://codeforces.com/problemset/submission/2276/400763529"),URL,console:{info(){}},setTimeout,MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{captured=s;},toast(){},language:x=>x.trim()}};
   vm.runInNewContext(await readFile(new URL("../content/codeforces.js",import.meta.url),"utf8"),context);
+  await new Promise(resolve=>setImmediate(resolve));
+  return captured;
+}
+test("Codeforces reads the live problemset submission layout and preserves source lines",async()=>{
+  const captured=await codeforcesDetail("Dec/05/2026 20:54 UTC+5.5");
   assert.equal(captured.platformProblemId,"2276A");
   assert.equal(captured.title,"Perfect Sandwiches");
   assert.equal(captured.sourceCode,"first\nsecond");
   assert.equal(captured.externalSubmissionId,"400763529");
+  assert.equal(captured.submittedAt,"2026-12-05T15:24:00.000Z");
+});
+test("Codeforces timestamp handles day boundaries and rejects malformed dates",async()=>{
+  assert.equal((await codeforcesDetail("Jan/01/2026 00:10 UTC+5.5")).submittedAt,"2025-12-31T18:40:00.000Z");
+  for(const invalid of ["Feb/30/2026 12:00 UTC+0", "Dec/05/2026 24:00 UTC+0", "Dec/05/2026 12:60 UTC+0", "Dec/05/2026 12:00 UTC+15", "unknown"])
+    assert.equal(await codeforcesDetail(invalid),undefined);
 });
 
 test("LeetCode verifies ownership through a user-specific avatar when the menu is closed",async()=>{
@@ -68,4 +106,20 @@ test("LeetCode capture excludes displayed line numbers",async()=>{
 test("LeetCode refuses to capture when the original submission time is unavailable",async()=>{
   assert.equal(await exercise("leetcode",{timestamp:null}),null);
   assert.equal(await exercise("leetcode",{timestamp:"unknown"}),null);
+});
+
+test('LeetCode captures the inline result only for the signed-in author',async()=>{
+  for (const [own,hasHeading] of [[true,true],[true,false],[false,true]]) {
+    let captured;
+    const author={href:'https://leetcode.com/u/'+(own?'owner':'someone-else')};
+    const source={className:'language-cpp',textContent:'1class Solution {};',cloneNode:()=>({textContent:'class Solution {};',querySelectorAll:()=>[]})};
+    const detail={querySelector:s=>s.startsWith('a[')?author:source,querySelectorAll:()=>[{textContent:'submitted at Jan 18, 2026 19:53'}]};
+    const result={textContent:'Accepted',querySelector:()=>null,parentElement:detail};
+    const document={title:'Two Sum - LeetCode',documentElement:{},body:{},querySelector:s=>s.includes('submission-result')?result:s.includes('dropdown-content')?{href:'https://leetcode.com/u/owner/'}:s.startsWith('h1 ')&&hasHeading?{href:'https://leetcode.com/problems/two-sum/',textContent:'1. Two Sum'}:null};
+    const context={document,location:new URL('https://leetcode.com/problems/two-sum/submissions/1888947187/'),URL,console:{info(){}},setTimeout,
+      MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{captured=s},language:x=>x,toast(){}}};
+    vm.runInNewContext(await readFile(new URL('../content/leetcode.js',import.meta.url),'utf8'),context);
+    if(own){assert.equal(captured.platformProblemId,'two-sum');assert.equal(captured.title,'Two Sum');assert.equal(captured.sourceCode,'class Solution {};');}
+    else assert.equal(captured,undefined);
+  }
 });

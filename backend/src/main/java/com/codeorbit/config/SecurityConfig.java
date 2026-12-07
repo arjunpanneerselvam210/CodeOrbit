@@ -18,7 +18,8 @@ import org.springframework.web.cors.*;
 public class SecurityConfig {
     @Bean BCryptPasswordEncoder encoder() { return new BCryptPasswordEncoder(); }
 
-    @Bean SecurityFilterChain security(HttpSecurity http, TokenService tokens, ObjectMapper json) throws Exception {
+    @Bean SecurityFilterChain security(HttpSecurity http, TokenService tokens, ObjectMapper json, com.codeorbit.security.RateLimitStore rateLimits,
+                                       @Value("${app.rate-limits.enabled:true}") boolean rateLimitEnabled) throws Exception {
         return http.csrf(csrf -> csrf.disable()).cors(cors -> {})
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.requestMatchers("/api/users/me/**").authenticated().requestMatchers("/api/auth/**", "/api/users/*/profile", "/api/users/*/avatar", "/api/users/*/heatmap", "/api/users/*/learning-progress", "/api/users/*/followers", "/api/users/*/following", "/api/github/callback").permitAll()
@@ -28,6 +29,7 @@ public class SecurityConfig {
                     res.setContentType("application/json");
                     json.writeValue(res.getOutputStream(), new ErrorBody(Instant.now(), 401, "Please sign in"));
                 }))
+                .addFilterBefore(new com.codeorbit.security.RateLimitFilter(rateLimitEnabled ? rateLimits : (key, count, seconds) -> 0, json), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new JwtFilter(tokens), UsernamePasswordAuthenticationFilter.class).build();
     }
 

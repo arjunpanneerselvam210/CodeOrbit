@@ -47,6 +47,11 @@ public class PlatformController {
         return service.hackerRankBadgeProgress(user, id);
     }
 
+    @GetMapping("/{id}/hackerrank-challenges")
+    com.codeorbit.platform.adapter.HackerRankAdapter.ChallengeHistory hackerRankChallenges(@AuthenticationPrincipal Long user, @PathVariable long id) {
+        return service.hackerRankChallengeHistory(user, id);
+    }
+
     @PostMapping("/connect") @ResponseStatus(HttpStatus.CREATED)
     AccountView connect(@AuthenticationPrincipal Long user, @Valid @RequestBody Connect body) {
         return service.connect(user, body.platform(), body.username());

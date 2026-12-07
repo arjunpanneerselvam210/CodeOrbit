@@ -1,11 +1,17 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { api, authApi, getSession, saveSession } from "../api/client";
+import { api, authApi, getSession, saveSession, restoreSession, announceLogout } from "../api/client";
 
 const Context = createContext(null);
 export const useAuth = () => useContext(Context);
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(getSession);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    restoreSession().catch(() => {}).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     const update = () => setSession(getSession());
     window.addEventListener("session-changed", update);
@@ -32,7 +38,7 @@ export function AuthProvider({ children }) {
     };
   }, [session?.user.id]);
   async function authenticate(action, fields) {
-    const { data } = await authApi.post("/auth/" + action, fields);
+    const { data } = await authApi.post("/auth/web/" + action, fields);
     saveSession(data);
   }
   function updateUser(user) {
@@ -41,11 +47,12 @@ export function AuthProvider({ children }) {
   }
   function logout() {
     saveSession(null);
-    authApi.post("/auth/logout").catch(() => {});
+    announceLogout();
+    authApi.post("/auth/web/logout").catch(() => {});
   }
   return (
     <Context.Provider
-      value={{ user: session?.user, authenticate, updateUser, logout }}
+      value={{ user: session?.user, loading, authenticate, updateUser, logout }}
     >
       {children}
     </Context.Provider>

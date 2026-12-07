@@ -20,41 +20,44 @@ public class GithubAccountService {
     private final OAuthStateStore states;
     private final UserRepository users;
     private final GithubClient github;
-    private final JwtUtil jwt;
     private final String clientId, clientSecret, callback, key;
     public GithubAccountService(GithubStore accounts, RepositoryStore repositories, OAuthStateStore states,
-            UserRepository users, GithubClient github, JwtUtil jwt,
+            UserRepository users, GithubClient github,
             @Value("${app.github-client-id:}") String clientId, @Value("${app.github-client-secret:}") String clientSecret,
             @Value("${app.github-callback-url:http://localhost:8080/api/github/callback}") String callback, @Value("${app.github-encryption-key:}") String key) {
         this.accounts=accounts; this.repositories=repositories; this.states=states; this.users=users;
-        this.github=github; this.jwt=jwt; this.clientId=clientId; this.clientSecret=clientSecret;
+        this.github=github; this.clientId=clientId; this.clientSecret=clientSecret;
         this.callback=callback; this.key=key;
     }
     @Transactional
     public Map<String,String> connect(long userId) {
+        return connect(userId, false);
+    }
+    @Transactional
+    public Map<String,String> connect(long userId, boolean privateRepositories) {
         encryption();
         if (clientId.isBlank() || clientSecret.isBlank()) throw new ResponseStatusException(SERVICE_UNAVAILABLE,"Configure the GitHub OAuth App first.");
-        var user=users.findById(userId).orElseThrow();
-        String state=jwt.issue(user,"github-oauth",Duration.ofMinutes(10));
+        var user=users.lockById(userId).orElseThrow();
+        byte[] bytes = new byte[32]; new SecureRandom().nextBytes(bytes);
+        String state=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         var row=new GithubOAuthState(); row.setUser(user); row.setStateHash(JwtUtil.hash(state));
+        row.setPrivateRepositories(privateRepositories);
         row.setExpiresAt(Instant.now().plus(Duration.ofMinutes(10))); states.save(row);
         String url=UriComponentsBuilder.fromUriString("https://github.com/login/oauth/authorize")
                 .queryParam("client_id",clientId).queryParam("redirect_uri",callback)
-                .queryParam("scope","repo").queryParam("state",state).build().encode().toUriString();
+                .queryParam("scope",privateRepositories ? "repo" : "public_repo").queryParam("state",state).build().encode().toUriString();
         return Map.of("url",url);
     }
     @Transactional
     public void callback(String code, String state) {
-        io.jsonwebtoken.Claims claims;
-        try { claims=jwt.parse(state,"github-oauth"); }
-        catch (Exception e) { throw new ResponseStatusException(BAD_REQUEST,"GitHub authorization expired or is invalid."); }
-        var row=states.findByStateHash(JwtUtil.hash(state))
+        if (state == null || !state.matches("[A-Za-z0-9_-]{43}"))
+            throw new ResponseStatusException(BAD_REQUEST,"GitHub authorization expired or is invalid.");
+        String hash=JwtUtil.hash(state);
+        long userId=states.ownerOf(hash).orElseThrow(()->new ResponseStatusException(BAD_REQUEST,"GitHub authorization expired or is invalid."));
+        var user=users.lockById(userId).orElseThrow(()->new ResponseStatusException(BAD_REQUEST,"GitHub authorization expired or is invalid."));
+        var row=states.findByStateHash(hash)
                 .filter(s->!s.isUsed() && s.getExpiresAt().isAfter(Instant.now()))
                 .orElseThrow(()->new ResponseStatusException(BAD_REQUEST,"GitHub authorization expired or was already used."));
-        var user=users.findById(row.getUser().getId()).orElseThrow();
-        if (!user.getId().toString().equals(claims.getSubject()) ||
-                !JwtUtil.hash(user.getPasswordHash()).equals(claims.get("credential")))
-            throw new ResponseStatusException(BAD_REQUEST,"GitHub authorization is invalid.");
         row.setUsed(true);
         JsonNode response=github.exchangeCode(clientId,clientSecret,code,callback);
         String token=response == null ? "" : response.path("access_token").asText("");
@@ -74,9 +77,9 @@ public class GithubAccountService {
         account.setConnectedAt(Instant.now()); accounts.saveAndFlush(account);
         if (repositories.findByGithubAccountIdAndSelectedTrue(account.getId()).isEmpty()) {
             try {
-                select(user.getId(), login, "CodeOrbit", false, true);
+                select(user.getId(), login, "CodeOrbit", false, row.isPrivateRepositories());
             } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
-                select(user.getId(), null, "CodeOrbit", true, true);
+                select(user.getId(), null, "CodeOrbit", true, row.isPrivateRepositories());
             }
         }
     }
@@ -95,6 +98,10 @@ public class GithubAccountService {
     @Transactional
     public void disconnect(long userId) {
         var account=account(userId);
+        if (clientId.isBlank() || clientSecret.isBlank()) throw new ResponseStatusException(SERVICE_UNAVAILABLE,"Configure the GitHub OAuth App first.");
+        try { github.revokeGrant(clientId,clientSecret,token(account)); }
+        catch (org.springframework.web.client.HttpClientErrorException.NotFound e) { /* Already revoked. */ }
+        catch (org.springframework.web.client.RestClientException e) { throw new ResponseStatusException(BAD_GATEWAY,"Could not revoke GitHub access. Please try again."); }
         // Keep repository selection for the same account while removing its credential.
         account.setEncryptedAccessToken("");
     }

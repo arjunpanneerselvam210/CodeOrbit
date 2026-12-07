@@ -8,7 +8,7 @@ import {
   LoaderCircle,
   Search,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { PlatformMark, platforms } from "../components/PlatformCard";
@@ -61,7 +61,10 @@ function SelectFilter({ label, value, options, onChange }) {
 }
 export default function Submissions() {
   const { user } = useAuth();
-  const [params, setParams] = useState(initial);
+  const [urlParams] = useSearchParams();
+  const [params, setParams] = useState(() => ({...initial,
+    platform: Object.hasOwn(platforms, urlParams.get('platform')) ? urlParams.get('platform') : '',
+    status: Object.hasOwn(statuses, urlParams.get('status')) ? urlParams.get('status') : ''}));
   const [data, setData] = useState(null);
   const [options, setOptions] = useState({ languages: [], topics: [] });
   const [error, setError] = useState("");
@@ -150,7 +153,7 @@ export default function Submissions() {
     <>
       <header className="platform-heading">
         <div>
-          <h1>Submissions</h1>
+          <h1>📝 Submissions</h1>
           <p className="subtitle">
             Review your attempts across coding platforms.
           </p>

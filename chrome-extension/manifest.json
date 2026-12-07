@@ -12,7 +12,8 @@
     "https://leetcode.com/*",
     "http://localhost:8080/*",
     "https://www.geeksforgeeks.org/*",
-    "https://www.hackerrank.com/*"
+    "https://www.hackerrank.com/*",
+    "https://www.codechef.com/*"
   ],
   "background": {
     "service_worker": "background/background.js",
@@ -32,6 +33,17 @@
     "128": "icons/icon128.png"
   },
   "content_scripts": [
+    {
+      "matches": ["https://www.codechef.com/problems/*", "https://www.codechef.com/*/problems/*"],
+      "js": ["content/codechef-page.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.codechef.com/problems/*", "https://www.codechef.com/*/problems/*"],
+      "js": ["content/common.js", "content/codechef.js"],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://codeforces.com/*"

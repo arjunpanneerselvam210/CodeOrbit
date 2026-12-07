@@ -32,23 +32,23 @@ public class SubmissionService {
     public record Detail(SubmissionRow submission, String sourceCode) {}
 
     public Saved submit(long userId, SubmissionInput input) {
-        if (input.platform() == Platform.CODECHEF)
-            throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         if (input.sourceCode() == null || input.sourceCode().isBlank())
             throw new ResponseStatusException(BAD_REQUEST, "sourceCode: enter the submitted code.");
         User owner = users.lockById(userId).orElseThrow();
-        var account = accounts.findByUserIdAndPlatform(userId, input.platform()).orElse(null);
-        return save(owner, account, input);
+        var account = accounts.findByUserIdAndPlatform(userId, input.platform())
+                .filter(a -> a.getConnectionStatus() != PlatformAccount.Connection.DISCONNECTED)
+                .orElseThrow(() -> new ResponseStatusException(FORBIDDEN, "Connect this platform before saving submissions."));
+        return save(owner, account, input, false);
     }
 
     public Saved importCodeforces(long ownerId, long accountId, SubmissionInput input) {
         User owner = users.lockById(ownerId).orElseThrow();
         var account = accounts.findByIdAndUserId(accountId, ownerId).orElseThrow(() ->
                 new ResponseStatusException(NOT_FOUND, "Platform account was disconnected."));
-        return save(owner, account, input);
+        return save(owner, account, input, true);
     }
 
-    private Saved save(User owner, PlatformAccount account, SubmissionInput input) {
+    private Saved save(User owner, PlatformAccount account, SubmissionInput input, boolean codeforcesHistory) {
         var existing = db.createQuery("""
                 select s from Submission s where s.user = :owner and s.platform = :platform
                 and s.externalSubmissionId = :external
@@ -73,6 +73,12 @@ public class SubmissionService {
                     && !row.getSubmittedAt().equals(input.submittedAt())) {
                 correctAcceptedTimestamp(row, owner, input.submittedAt());
             }
+            if (codeforcesHistory && row.getPlatform() == Platform.CODEFORCES && row.getStatus() == Verdict.ACCEPTED
+                    && input.status() == Verdict.ACCEPTED && input.submittedAt() != null
+                    && row.getProblem().getPlatformProblemId().equals(input.platformProblemId())
+                    && !row.getSubmittedAt().equals(input.submittedAt())) {
+                correctAcceptedTimestamp(row, owner, input.submittedAt());
+            }
             return new Saved(SubmissionRow.from(row), true, false, sourceAdded);
         }
         Problem problem = findProblem(input);
@@ -86,7 +92,7 @@ public class SubmissionService {
 
     private Problem findProblem(SubmissionInput in) {
         // A different user can submit the same previously unseen problem concurrently.
-        db.createNativeQuery("""
+        int inserted = db.createNativeQuery("""
                 insert into problems (platform, platform_problem_id, title, problem_url)
                 values (:platform, :key, :title, :url) on conflict do nothing
                 """).setParameter("platform", in.platform().name()).setParameter("key", in.platformProblemId())
@@ -94,6 +100,11 @@ public class SubmissionService {
         var problem = db.createQuery("from Problem where platform = :p and platformProblemId = :key", Problem.class)
                 .setParameter("p", in.platform()).setParameter("key", in.platformProblemId())
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResult();
+        if (inserted > 0) enrichProblem(problem, in);
+        return problem;
+    }
+
+    private void enrichProblem(Problem problem, SubmissionInput in) {
         if (problem.getTitle().isBlank()) problem.setTitle(in.title());
         if (problem.getDifficulty() == null) problem.setDifficulty(in.difficulty());
         if (in.topics() != null && !in.topics().isEmpty()) {
@@ -101,7 +112,6 @@ public class SubmissionService {
                     .setParameter("names", in.topics()).getResultList();
             problem.getTopics().addAll(known);
         }
-        return problem;
     }
 
     private Submission record(User owner, PlatformAccount account, Problem problem, SubmissionInput in) {

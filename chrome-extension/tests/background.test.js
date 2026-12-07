@@ -42,7 +42,24 @@ test("background stores accepted submissions, skips GitHub, resolves conflicts a
   const history=await call({type:"CODEFORCES_HISTORY_BATCH",username:"sample",submissions:[{externalSubmissionId:"1"}]},historySender);
   assert.equal(history.imported,1);
   assert.equal((await call({type:"CODEFORCES_HISTORY_BATCH",username:"other",submissions:[{}]},historySender)).ok,false);
+  const run=await call({type:"CODEFORCES_HISTORY_RUN",action:"start",username:"sample"},historySender);
+  assert.equal(run.run.expected,1);
+  const next=await call({type:"CODEFORCES_HISTORY_RUN",action:"advance",username:"sample",imported:2,duplicates:1,skipped:0,next:2},historySender);
+  assert.equal(next.run.expected,2);
+  assert.equal((await call({type:"CODEFORCES_HISTORY_RUN",action:"advance",username:"sample",imported:1,duplicates:0,skipped:0,next:2},historySender)).ok,false);
+  const pageTwo={...historySender,url:"https://codeforces.com/submissions/sample/page/2"};
+  const complete=await call({type:"CODEFORCES_HISTORY_RUN",action:"advance",username:"sample",imported:3,duplicates:0,skipped:1,next:null},pageTwo);
+  assert.equal(complete.complete,true);assert.equal(complete.run.imported,5);assert.equal(complete.run.duplicates,1);
+  assert.equal((await call({type:"CODEFORCES_HISTORY_RUN",action:"get",username:"sample"},pageTwo)).run,null);
   const submission={platform:"CODEFORCES",status:"ACCEPTED",platformProblemId:"4A",title:"Watermelon",language:"Java",sourceCode:"code",externalSubmissionId:"1"};
+  const chefSender={id:"test-extension",url:"https://www.codechef.com/practice/course/arrays/ARRAYS/problems/SEARCHINARR",tab:{id:8}};
+  const chefSubmission={...submission,platform:"CODECHEF",platformProblemId:"SEARCHINARR",externalSubmissionId:"chef-1"};
+  const chefClaim=await call({type:"CLAIM",submission:chefSubmission},chefSender);
+  assert.equal(chefClaim.ok,true);
+  const chefSaved=await call({type:"SUBMIT",key:chefClaim.key,submission:chefSubmission},chefSender);
+  assert.equal(chefSaved.ok,true);
+  assert.equal(requests.at(-1).body.platform,"CODECHEF");
+  assert.equal((await call({type:"CLAIM",submission:{...chefSubmission,platform:"LEETCODE"}},chefSender)).ok,false);
   const claim=await call({type:"CLAIM",submission},content);
   assert.equal(claim.ok,true);
   assert.equal((await call({type:"CLAIM",submission},content)).duplicate,true);
@@ -58,6 +75,17 @@ test("background stores accepted submissions, skips GitHub, resolves conflicts a
   assert.equal(skipped.result.kind,"saved");
   assert.equal(requests.at(-1).body.skipAutoSync,true);
   mode="offline";
+  const pendingSkip=await call({type:"CLAIM",submission:{...submission,externalSubmissionId:"skip-retry"}},content);
+  assert.equal((await call({type:"SUBMIT",key:pendingSkip.key,submission:{...pendingSkip.submission,skipAutoSync:true}},content)).ok,false);
+  mode="conflict";
+  const beforeRetry=requests.length;
+  const mismatched=await call({type:"RETRY",expected:{platform:"CODEFORCES",externalSubmissionId:"older"}},content);
+  assert.equal(mismatched.ok,false);
+  assert.match(mismatched.error,/newer submission/);
+  assert.equal((await call({type:"RETRY",expected:pendingSkip.submission},content)).kind,"saved");
+  assert.equal(requests.slice(beforeRetry).some(request=>request.url.includes("/github/sync/")),false);
+  assert.equal(store.lastSubmission.skipAutoSync,true);
+  mode="offline";
   const pending=await call({type:"CLAIM",submission:{...submission,externalSubmissionId:"3"}},content);
   assert.equal((await call({type:"SUBMIT",key:pending.key,submission:pending.submission},content)).ok,false);
   assert.equal(store.lastSubmission.externalSubmissionId,"3");
@@ -66,4 +94,27 @@ test("background stores accepted submissions, skips GitHub, resolves conflicts a
   assert.equal((await call({type:"RESOLVE_CONFLICT",action:"SKIP"})).kind,"success");
   assert.equal((await call({type:"LOGIN",email:"x",password:"x"},content)).ok,false);
   await call({type:"LOGOUT"});assert.equal(store.session,undefined);
+});
+
+test("concurrent expired requests share one refresh", async () => {
+  let listener, count=0, store={session:{accessToken:"old",refreshToken:"original",user:{id:1}}};
+  let release; const gate=new Promise(resolve=>{release=resolve;});
+  globalThis.chrome={runtime:{id:"test-extension",getURL:p=>"chrome-extension://test-extension/"+p,onMessage:{addListener(fn){listener=fn;}}},
+    storage:{local:{async get(keys){if(typeof keys==="string") keys=[keys];return Object.fromEntries(keys.filter(k=>k in store).map(k=>[k,store[k]]));},
+      async set(values){Object.assign(store,values);},async remove(keys){for(const key of keys)delete store[key];}},
+      session:{async clear(){},async get(){return {};},async set(){},async remove(){}}},tabs:{async create(){}}};
+  globalThis.fetch=async(url,opts)=>{
+    if(url.endsWith('/auth/refresh')) {count++; await gate; return new Response(JSON.stringify({accessToken:'new',refreshToken:'rotated',user:{id:1}}));}
+    if(url.endsWith('/github/status')) return opts.headers.Authorization==='Bearer old'
+      ? new Response(JSON.stringify({message:'expired'}),{status:401}) : new Response(JSON.stringify({connected:true}));
+    throw new Error('Unexpected request');
+  };
+  await import(pathToFileURL(process.cwd()+"/background/background.js").href+"?concurrent");
+  const popup={id:'test-extension',url:'chrome-extension://test-extension/popup/popup.html'};
+  const call=()=>new Promise(resolve=>listener({type:'STATUS'},popup,resolve));
+  const first=call(),second=call();
+  await new Promise(resolve=>setTimeout(resolve,20)); release();
+  const results=await Promise.all([first,second]);
+  assert.equal(count,1); assert.equal(store.session.refreshToken,'rotated');
+  assert.ok(results.every(result=>result.ok && result.github.connected));
 });

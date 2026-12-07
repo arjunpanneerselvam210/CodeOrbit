@@ -50,8 +50,9 @@ export default function MyPlatforms() {
   const [copied, setCopied] = useState(false);
   const [selected, setSelected] = useState("");
   const [badgeProgress, setBadgeProgress] = useState(null);
+  const [challengeHistory, setChallengeHistory] = useState(null);
   const available = Object.keys(platforms).filter(
-    (p) => p !== "CODECHEF" && !accounts.some((a) => a.platform === p),
+    (p) => !accounts.some((a) => a.platform === p),
   );
   useEffect(() => {
     let current = true;
@@ -60,7 +61,21 @@ export default function MyPlatforms() {
     api
       .get("/platforms")
       .then(({ data }) => {
-        if (current) setAccounts(data);
+        if (current) setAccounts(data.map(a => a.platform === "HACKERRANK" ? {...a, hackerLoading: true} : a));
+        const hacker = data.find(a => a.platform === "HACKERRANK");
+        if (hacker) Promise.allSettled([
+          api.get("/analytics/dashboard", {params:{platform:"HACKERRANK"}}),
+          hacker.verificationStatus === "VERIFIED" ? api.get("/platforms/" + hacker.id + "/hackerrank-challenges") : Promise.reject(new Error("Not verified")),
+          hacker.verificationStatus === "VERIFIED" ? api.get("/platforms/" + hacker.id + "/hackerrank-badges") : Promise.reject(new Error("Not verified")),
+        ]).then(([tracked, history, badges]) => {
+          if (!current) return;
+          setAccounts(list => list.map(a => a.id !== hacker.id ? a : {...a,
+            trackedTotal: tracked.status === "fulfilled" ? tracked.value.data.totalProblems : null,
+            publicHistoryTotal: history.status === "fulfilled" ? history.value.data.distinctChallenges : null,
+            hackerBadges: badges.status === "fulfilled" ? badges.value.data : null,
+            hackerLoading: false,
+          }));
+        });
       })
       .catch((e) => {
         if (current) setLoadError(errorMessage(e));
@@ -109,10 +124,16 @@ export default function MyPlatforms() {
   function action(type, account) {
     if (type === "badges") {
       setBadgeProgress(null);
+      setChallengeHistory(null);
       edit("badges", account);
       run(async () => {
-        const { data } = await api.get("/platforms/" + account.id + "/hackerrank-badges");
-        setBadgeProgress(data);
+        const [badges, history] = await Promise.allSettled([
+          api.get("/platforms/" + account.id + "/hackerrank-badges"),
+          api.get("/platforms/" + account.id + "/hackerrank-challenges"),
+        ]);
+        setChallengeHistory(history.status === "fulfilled" ? history.value.data : false);
+        if (badges.status === "rejected") throw badges.reason;
+        setBadgeProgress(badges.value.data);
       });
       return;
     }
@@ -148,6 +169,7 @@ export default function MyPlatforms() {
       update(data);
       if (data.verificationStatus === "VERIFIED") {
         setDialog(null);
+        setReload(n => n + 1);
         notify("Platform ownership verified.");
       } else
         setMessage(
@@ -175,7 +197,7 @@ export default function MyPlatforms() {
     <>
       <header className="platform-heading">
         <div>
-          <h1>Connected platforms</h1>
+          <h1>🔗 Connected platforms</h1>
           <p className="subtitle">
             Manage your coding accounts and import their public statistics.
           </p>
@@ -259,6 +281,8 @@ export default function MyPlatforms() {
       )}
       {dialog?.type === "badges" && (
         <Modal title="HackerRank badge progress" onClose={close} busy={busy}>
+          {!busy && challengeHistory && <p>Public challenge history: <strong>{challengeHistory.distinctChallenges}</strong> distinct challenges. HackerRank may omit activity from its public history, so this is not a guaranteed overall solved total.</p>}
+          {!busy && challengeHistory === false && <p>Public challenge history is unavailable right now.</p>}
           <p>HackerRank reports solved challenges for each badge. Badge counts may overlap and do not represent an overall solved total.</p>
           {busy ? <p role="status">Loading badge progress…</p> : message ? <p role="alert">{message}</p> : badgeProgress?.length ? (
             <ul>{badgeProgress.map((item, index) => <li key={item.badge + index}>{item.badge}: {item.solved} solved</li>)}</ul>

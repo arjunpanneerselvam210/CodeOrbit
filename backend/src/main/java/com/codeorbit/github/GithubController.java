@@ -23,11 +23,18 @@ public class GithubController {
                                    boolean create, boolean privateRepo) {}
     public record SyncRequest(GithubSyncService.Action conflictAction) {}
     @GetMapping("/connect")
-    Map<String,String> connect(@AuthenticationPrincipal Long user) { return accounts.connect(user); }
+    Map<String,String> connect(@AuthenticationPrincipal Long user,@RequestParam(defaultValue="false") boolean privateRepositories) { return accounts.connect(user,privateRepositories); }
     @GetMapping("/callback")
-    ResponseEntity<Void> callback(@RequestParam String code,@RequestParam String state) {
-        accounts.callback(code,state);
-        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(frontend+"/github?connected=1")).build();
+    ResponseEntity<Void> callback(@RequestParam(required=false) String code,@RequestParam(required=false) String state,
+                                  @RequestParam(required=false) String error) {
+        if (error != null || code == null || state == null)
+            return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(frontend+"/github?error=authorization" )).build();
+        try {
+            accounts.callback(code,state);
+            return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(frontend+"/github?connected=1")).build();
+        } catch (org.springframework.web.server.ResponseStatusException | org.springframework.web.client.RestClientException e) {
+            return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(frontend+"/github?error=connection")).build();
+        }
     }
     @GetMapping("/status")
     Map<String,Object> status(@AuthenticationPrincipal Long user) { return accounts.status(user); }

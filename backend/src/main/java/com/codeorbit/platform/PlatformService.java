@@ -33,7 +33,6 @@ public class PlatformService {
     }
 
     public AccountView connect(long user, Platform platform, String username) {
-        if (platform == Platform.CODECHEF) throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         var owner = users.lockById(user).orElseThrow();
         if (accounts.existsByUserIdAndPlatform(user, platform))
             throw new ResponseStatusException(CONFLICT, "You already connected an account for this platform.");
@@ -50,7 +49,6 @@ public class PlatformService {
     public AccountView verify(long user, long id) {
         PlatformAccount account = owned(user, id);
         Platform platform = account.getPlatform();
-        if (platform == Platform.CODECHEF) throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         boolean verified = adapters.forPlatform(platform).verifyAccount(account.getPlatformUsername(), platform.challenge(account.getVerificationCode()));
         account.setVerificationStatus(verified ? PlatformAccount.Verification.VERIFIED : PlatformAccount.Verification.NOT_VERIFIED);
         return AccountView.from(account);
@@ -58,7 +56,6 @@ public class PlatformService {
 
     public AccountView sync(long user, long id) {
         PlatformAccount account = owned(user, id);
-        if (account.getPlatform() == Platform.CODECHEF) throw new ResponseStatusException(BAD_REQUEST, "CodeChef integration has been retired.");
         if (!account.getPlatform().supportsImport())
             throw new ResponseStatusException(BAD_REQUEST, "Automatic statistics import is unavailable for this platform.");
         checkCooldown(account);
@@ -114,6 +111,13 @@ public class PlatformService {
         if (account.getPlatform() != Platform.HACKERRANK)
             throw new ResponseStatusException(BAD_REQUEST, "Badge progress is available for HackerRank accounts.");
         return ((HackerRankAdapter) adapters.forPlatform(Platform.HACKERRANK)).badgeProgress(account.getPlatformUsername());
+    }
+
+    public HackerRankAdapter.ChallengeHistory hackerRankChallengeHistory(long user, long id) {
+        PlatformAccount account = owned(user, id);
+        if (account.getPlatform() != Platform.HACKERRANK)
+            throw new ResponseStatusException(BAD_REQUEST, "Challenge history is available for HackerRank accounts.");
+        return ((HackerRankAdapter) adapters.forPlatform(Platform.HACKERRANK)).challengeHistory(account.getPlatformUsername());
     }
 
     public AccountView updateCodeforcesProfileCount(long user, String username, int total) {

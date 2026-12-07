@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.http.*;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
@@ -18,6 +21,37 @@ public class HackerRankAdapter implements PlatformAdapter {
         return PlatformStats.unavailable(Platform.HACKERRANK.profileUrl(username));
     }
     public record BadgeProgress(String badge, int solved) {}
+    public record ChallengeHistory(int distinctChallenges) {}
+    public ChallengeHistory challengeHistory(String username) {
+        try {
+            Set<String> challenges = new HashSet<>(), cursors = new HashSet<>();
+            String cursor = null;
+            for (int page = 0; page < 25; page++) {
+                var builder = UriComponentsBuilder.fromUriString("https://www.hackerrank.com/rest/hackers/{username}/recent_challenges")
+                        .queryParam("limit", 100).queryParam("response_version", "v2");
+                if (cursor != null) builder.queryParam("cursor", "{cursor}");
+                var uri = cursor == null ? builder.buildAndExpand(username).encode().toUri()
+                        : builder.buildAndExpand(username, cursor).encode().toUri();
+                HttpHeaders headers = new HttpHeaders();
+                headers.set(HttpHeaders.USER_AGENT, "Mozilla/5.0 (compatible; CodeOrbit/1.0)");
+                headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+                JsonNode body = http.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class).getBody();
+                if (body == null || !body.path("models").isArray() || body.path("models").size() > 100
+                        || !body.path("last_page").isBoolean()) throw progressUnavailable();
+                for (JsonNode row : body.path("models")) {
+                    JsonNode slug = row.path("ch_slug");
+                    if (!slug.isTextual() || !slug.asText().matches("[A-Za-z0-9_-]{1,200}")) throw progressUnavailable();
+                    challenges.add(slug.asText().toLowerCase(Locale.ROOT));
+                }
+                if (body.path("last_page").asBoolean()) return new ChallengeHistory(challenges.size());
+                JsonNode next = body.path("cursor");
+                if (!next.isTextual() || next.asText().isBlank() || next.asText().length() > 512
+                        || !cursors.add(next.asText())) throw progressUnavailable();
+                cursor = next.asText();
+            }
+            throw progressUnavailable();
+        } catch (RestClientException e) { throw progressUnavailable(); }
+    }
     public List<BadgeProgress> badgeProgress(String username) {
         try {
             HttpHeaders headers = new HttpHeaders();

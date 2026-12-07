@@ -20,7 +20,7 @@ The Java 17 and Spring Boot 3 backend uses controllers, services and JPA reposit
 
 | Table | Relationship and behavior |
 | --- | --- |
-| `users` | Unique username and normalized email. Stores BCrypt password hash, timezone, timestamps and optional phone. |
+| `users` | Unique username and normalized email. Stores BCrypt password hash, timezone and timestamps. |
 | `user_profiles` | Each user receives one profile in the registration transaction. A unique, required foreign key enforces one profile per user. Stores bio, avatar filename, links and portfolio visibility defaults. |
 | `password_reset_tokens` | A user can request multiple time-limited links. Stores token hash, expiration and used flag. A successful password change invalidates outstanding links. |
 | `platform_accounts` | Each user can link one username per platform. The required user foreign key and unique user/platform pair enforce ownership and uniqueness. Stores a challenge code, verification and connection status, nullable imported counts, latest attempt time, successful import time and error. |
@@ -30,7 +30,7 @@ The Java 17 and Spring Boot 3 backend uses controllers, services and JPA reposit
 | `user_problems` | One row per user and solved problem, with the earliest known acceptance time. |
 | `daily_activities` | One row per user, local calendar day and platform, holding accepted and unsuccessful attempt counts. |
 
-Development uses Hibernate schema updates. Phone and email are private. The profile API never returns password hashes. There are no seeded dashboard metrics.
+Development uses Hibernate schema updates. Email is private. The profile API never returns password hashes. There are no seeded dashboard metrics.
 
 ## HTTP routes
 

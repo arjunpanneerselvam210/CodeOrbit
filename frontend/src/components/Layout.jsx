@@ -24,6 +24,7 @@ import { Users } from "lucide-react";
 import { Avatar, Brand } from "./UI";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { api, errorMessage } from "../api/client";
 
 export const navigation = [
   ["dashboard", "Dashboard", LayoutDashboard],
@@ -38,13 +39,15 @@ export const navigation = [
   ["settings", "Settings", Settings],
 ];
 export function ProtectedRoute() {
-  return useAuth().user ? <Outlet /> : <Navigate to="/login" replace />;
+  const {user, loading} = useAuth();
+  return loading ? <p role="status">Loading…</p> : user ? <Outlet /> : <Navigate to="/login" replace />;
 }
 export function Layout() {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState("");
   const { pathname } = useLocation();
   const title = navigation.find(([path]) => pathname === "/" + path)?.[1];
   return (
@@ -145,6 +148,7 @@ export function Layout() {
           </div>
         </header>
         <main className="page" key={user.id + pathname}>
+          {user.emailVerified === false && <section className="panel verification-banner" role="status"><p>Verify your email to appear in search and follow other users.</p><button className="secondary" type="button" onClick={async()=>{try{await api.post('/auth/resend-verification');setVerificationMessage('Verification email sent.');}catch(e){setVerificationMessage(errorMessage(e));}}}>Resend verification email</button>{verificationMessage && <p>{verificationMessage}</p>}</section>}
           <Outlet />
         </main>
       </div>

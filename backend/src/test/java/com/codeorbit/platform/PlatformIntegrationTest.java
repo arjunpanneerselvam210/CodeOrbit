@@ -32,6 +32,7 @@ class PlatformIntegrationTest {
     static final String PATH = "/api/platforms";
     static final String INFO = "https://codeforces.com/api/user.info?handles=sample";
     static final String STATUS = "https://codeforces.com/api/user.status?handle=sample";
+    static final String HISTORY = STATUS + "&from=1&count=10001";
     static final String LEET = "https://leetcode.com/graphql";
     static final String GFG = "https://authapi.geeksforgeeks.org/api-get/user-profile-info/?handle=sample&article_count=false&redirect=true";
 
@@ -116,7 +117,7 @@ class PlatformIntegrationTest {
         for (int i = 0; i < 2; i++) {
             upstream.reset();
             allowSync(id);
-            reply("https://codeforces.com/api/user.status?handle=sample", """
+            reply(HISTORY, """
                     {"status":"OK","result":[{"id":246,"verdict":"OK","programmingLanguage":"Java",
                     "creationTimeSeconds":1700000000,"problem":{"contestId":4,"index":"A","name":"Watermelon","tags":["dp"]}},
                     {"id":247,"verdict":"TESTING"}]}
@@ -137,7 +138,7 @@ class PlatformIntegrationTest {
         var rows=new java.util.ArrayList<Map<String,Object>>();
         for(int i=1;i<=55;i++) rows.add(Map.of("id",i,"verdict","OK","programmingLanguage","Java", "creationTimeSeconds",1700000000+i,
                 "problem",Map.of("contestId",4,"index","A","name","Watermelon","tags",java.util.List.of())));
-        reply(STATUS,json.writeValueAsString(Map.of("status","OK","result",rows)));
+        reply(HISTORY,json.writeValueAsString(Map.of("status","OK","result",rows)));
         send(post(PATH+"/"+id+"/import-submissions"),owner).andExpect(status().isOk())
                 .andExpect(jsonPath("$.imported").value(55)).andExpect(jsonPath("$.truncated").value(false));
     }
@@ -160,6 +161,27 @@ class PlatformIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(1-i)).andExpect(jsonPath("$.duplicates").value(i));
         entry.put("sourceCode","private source");
         send(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)),owner).andExpect(status().isBadRequest());
+    }
+
+    @Test void verifiedBrowserHistoryCorrectsPreviouslyCapturedTimestamp() throws Exception {
+        profile(""); history();
+        var account=body(connect("CODEFORCES")); long id=account.get("id").asLong();
+        upstream.reset(); profile(account.get("verificationCode").asText());
+        send(post(PATH+"/"+id+"/verify"),owner).andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+        var entry=new java.util.HashMap<String,Object>(Map.of("platform","CODEFORCES","platformProblemId","223339C",
+                "title","Print from N to 1","problemUrl","https://codeforces.com/gym/223339/problem/C",
+                "language","C++","status","ACCEPTED","externalSubmissionId","339060341","submittedAt","2025-09-18T10:34:00Z"));
+        entry.put("sourceCode","int main() {}");
+        send(post("/api/submissions").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(entry)),owner).andExpect(status().isCreated());
+        entry.remove("sourceCode"); entry.put("submittedAt","2025-09-17T10:34:00Z");
+        send(post(PATH+"/"+id+"/import-browser-history").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username","sample","submissions",java.util.List.of(entry)))),owner)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.duplicates").value(1));
+        var list=body(send(get("/api/submissions").param("platform","CODEFORCES"),owner));
+        assertThat(list.path("totalItems").asInt()).isEqualTo(1);
+        assertThat(list.at("/items/0/submittedAt").asText()).isEqualTo("2025-09-17T10:34:00Z");
+        send(get("/api/activity/heatmap").param("year","2025").param("platform","CODEFORCES"),owner)
+                .andExpect(jsonPath("$[0].date").value("2025-09-17")).andExpect(jsonPath("$[0].total").value(1));
     }
 
     @Test void duplicateOwnershipAndDisconnect() throws Exception {
@@ -198,6 +220,24 @@ class PlatformIntegrationTest {
         var account=body(connect("HACKERRANK"));
         reply("https://www.hackerrank.com/rest/hackers/sample/badges", "{\"status\":true,\"models\":[{\"badge_name\":\"Java\",\"solved\":\"unknown\"}]}");
         send(get(PATH+"/"+account.get("id").asLong()+"/hackerrank-badges"),owner).andExpect(status().isBadGateway());
+    }
+
+    @Test void hackerrankHistoryCountsDistinctChallengesAcrossPagesAndChecksOwnership() throws Exception {
+        var account=body(connect("HACKERRANK"));
+        String path=PATH+"/"+account.get("id").asLong()+"/hackerrank-challenges";
+        send(get(path),user()).andExpect(status().isNotFound());
+        reply("https://www.hackerrank.com/rest/hackers/sample/recent_challenges?limit=100&response_version=v2",
+                "{\"models\":[{\"ch_slug\":\"first\"},{\"ch_slug\":\"second\"}],\"last_page\":false,\"cursor\":\"next\"}");
+        reply("https://www.hackerrank.com/rest/hackers/sample/recent_challenges?limit=100&response_version=v2&cursor=next",
+                "{\"models\":[{\"ch_slug\":\"first\"},{\"ch_slug\":\"third\"}],\"last_page\":true}");
+        send(get(path),owner).andExpect(status().isOk()).andExpect(jsonPath("$.distinctChallenges").value(3));
+    }
+
+    @Test void hackerrankHistoryRejectsIncompletePagination() throws Exception {
+        var account=body(connect("HACKERRANK"));
+        reply("https://www.hackerrank.com/rest/hackers/sample/recent_challenges?limit=100&response_version=v2",
+                "{\"models\":[{\"ch_slug\":\"first\"}],\"last_page\":false}");
+        send(get(PATH+"/"+account.get("id").asLong()+"/hackerrank-challenges"),owner).andExpect(status().isBadGateway());
     }
 
     @Test void hackerrankRejectsMismatchedProfileAndPreservesUnverified() throws Exception {
@@ -246,9 +286,11 @@ class PlatformIntegrationTest {
                 .andExpect(jsonPath("$.importedEasy").isEmpty());
     }
 
-    @Test void codechefConnectionsAreRetired() throws Exception {
-        connect("CODECHEF").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("CodeChef integration has been retired."));
+    @Test void codechefConnectionsImportPublicStats() throws Exception {
+        reply("https://www.codechef.com/users/sample", "<section class='problems-solved'><h3>Total Problems Solved: 41</h3></section>");
+        send(post(PATH+"/connect").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("platform","CODECHEF","username","sample"))),owner)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.importedTotal").value(41));
     }
 
     @Test void leetcodeReadsCountsAndVerifiesWithBio() throws Exception {

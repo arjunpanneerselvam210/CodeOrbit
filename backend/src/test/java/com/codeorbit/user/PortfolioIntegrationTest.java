@@ -21,16 +21,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PortfolioIntegrationTest {
  @Autowired MockMvc mvc; @Autowired ObjectMapper json; @Autowired JdbcTemplate db; @Autowired RestTemplate http;
  @Test void publicProfileEnforcesVisibilityAndExcludesPrivateData() throws Exception {
-  var registration=Map.of("fullName","Portfolio User","username","portfoliotest","email","private@example.test","phone","1234567890","password","test-password","confirmPassword","test-password");
-  var response=mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(registration))).andExpect(status().isCreated()).andReturn();
+  var registration=Map.of("fullName","Portfolio User","username","portfoliotest","email","private@example.test","password","test-password","confirmPassword","test-password");
+  var response=mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(registration))).andExpect(status().isCreated()).andExpect(jsonPath("$.user.phone").doesNotExist()).andReturn();
+  db.update("update users set email_verified=true where email=?","private@example.test");
   String token=json.readTree(response.getResponse().getContentAsByteArray()).path("accessToken").asText();
+  com.codeorbit.TestPlatforms.connect(db,json.readTree(response.getResponse().getContentAsByteArray()).path("user").path("id").asLong(),com.codeorbit.platform.Platform.LEETCODE);
+  mvc.perform(get("/api/users/me").header("Authorization","Bearer "+token)).andExpect(status().isOk()).andExpect(jsonPath("$.phone").doesNotExist());
   var submission=Map.of("platform","LEETCODE","platformProblemId","private-test","title","Test problem","problemUrl","https://leetcode.com/problems/test/","language","Java","status","ACCEPTED","sourceCode","private_source_secret","externalSubmissionId","private-event","skipAutoSync",true);
   mvc.perform(post("/api/submissions").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(submission))).andExpect(status().isCreated());
   mvc.perform(get("/api/users/portfoliotest/profile")).andExpect(status().isOk());
   mvc.perform(get("/api/users/portfoliotest/avatar")).andExpect(status().isNotFound());
   var visible=Map.of("accountType","PUBLIC","searchable",true,"location","ONLY_ME","socialLinks","EVERYONE","platformStats","EVERYONE","heatmap","EVERYONE","learningProgress","EVERYONE","topics","EVERYONE","githubSolutions","EVERYONE","followLists","EVERYONE");
   mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(visible))).andExpect(status().isOk()).andExpect(jsonPath("$.accountType").value("PUBLIC"));
-  var publicBody=mvc.perform(get("/api/users/portfoliotest/profile")).andExpect(status().isOk()).andExpect(jsonPath("$.stats").exists()).andReturn().getResponse().getContentAsString();
+  var publicBody=mvc.perform(get("/api/users/portfoliotest/profile")).andExpect(status().isOk()).andExpect(jsonPath("$.stats").exists()).andExpect(jsonPath("$.activitySource").value("SELF_REPORTED")).andReturn().getResponse().getContentAsString();
   assertThat(publicBody).doesNotContain("private@example.test","1234567890","password","token","sourceCode","private_source_secret","private-event","userId");
   var hidden=Map.of("accountType","PUBLIC","searchable",true,"location","ONLY_ME","socialLinks","EVERYONE","platformStats","ONLY_ME","heatmap","ONLY_ME","learningProgress","ONLY_ME","topics","ONLY_ME","githubSolutions","ONLY_ME","followLists","EVERYONE");
   mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(hidden))).andExpect(status().isOk());
@@ -40,7 +43,9 @@ class PortfolioIntegrationTest {
  @Test void portfolioOnlyExposesSolutionsFromConfirmedPublicRepositories() throws Exception {
   var fields=Map.of("fullName","Link Test","username","portfoliolinks","email","links@example.test","password","test-password","confirmPassword","test-password");
   var session=json.readTree(mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(fields))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray());
+  db.update("update users set email_verified=true where email=?","links@example.test");
   String token=session.path("accessToken").asText();
+  com.codeorbit.TestPlatforms.connect(db,session.path("user").path("id").asLong(),com.codeorbit.platform.Platform.LEETCODE);
   var input=Map.of("platform","LEETCODE","platformProblemId","link-test","title","Example","problemUrl","https://leetcode.com/problems/test/","language","Java","status","ACCEPTED","sourceCode","secret source","externalSubmissionId","link-event","skipAutoSync",true);
   var saved=json.readTree(mvc.perform(post("/api/submissions").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(input))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray());
   long submission=saved.path("submission").path("id").asLong();

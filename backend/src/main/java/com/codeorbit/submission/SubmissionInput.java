@@ -32,12 +32,21 @@ public record SubmissionInput(@NotNull Platform platform,
     }
 
     @JsonIgnore
-    @AssertTrue(message="problemUrl must be an absolute HTTP or HTTPS link")
+    @AssertTrue(message="problemUrl must be an HTTPS link on the selected platform")
     public boolean isValidProblemUrl() {
         if (problemUrl == null) return false;
         try {
             URI uri = URI.create(problemUrl);
-            return uri.getHost() != null && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+            if (platform == null || uri.getHost() == null || !"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getUserInfo() != null || (uri.getPort() != -1 && uri.getPort() != 443)) return false;
+            String host = uri.getHost().toLowerCase(java.util.Locale.ROOT);
+            return switch (platform) {
+                case LEETCODE -> host.equals("leetcode.com") || host.equals("www.leetcode.com");
+                case CODEFORCES -> host.equals("codeforces.com") || host.equals("www.codeforces.com");
+                case CODECHEF -> host.equals("codechef.com") || host.equals("www.codechef.com");
+                case GFG -> host.equals("geeksforgeeks.org") || host.equals("www.geeksforgeeks.org");
+                case HACKERRANK -> host.equals("hackerrank.com") || host.equals("www.hackerrank.com");
+            };
         } catch (IllegalArgumentException e) {
             return false;
         }

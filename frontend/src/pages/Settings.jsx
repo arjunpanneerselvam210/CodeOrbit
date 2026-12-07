@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ReminderSettings from "../components/ReminderSettings";
 import PrivacySettings from "../components/PrivacySettings";
-import { Camera, LockKeyhole } from "lucide-react";
+import { Camera, LockKeyhole, Pencil } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api, errorMessage } from "../api/client";
 import { Avatar, Field, Submit, notify } from "../components/UI";
@@ -10,7 +10,6 @@ const fields = [
   ["fullName", "Full name", 100],
   ["username", "Username", 20],
   ["email", "Email address", 254],
-  ["phone", "Phone number", 24],
   ["timezone", "Timezone", 100],
   ["githubUrl", "GitHub URL", 255],
   ["linkedinUrl", "LinkedIn URL", 255],
@@ -18,6 +17,7 @@ const fields = [
 export default function Settings() {
   const { user, updateUser, logout } = useAuth();
   const [busy, setBusy] = useState("");
+  const [editing, setEditing] = useState(false);
   const [errors, setErrors] = useState({});
   const [savedTimezone, setSavedTimezone] = useState(user.timezone || "UTC");
   const [form, setForm] = useState(() =>
@@ -57,6 +57,8 @@ export default function Settings() {
       const { data } = await api.put("/users/me", form);
       updateUser(data);
       setSavedTimezone(data.timezone);
+      setForm(Object.fromEntries([...fields.map((f) => f[0]), "bio"].map((k) => [k, data[k] || ""])));
+      setEditing(false);
       notify("Profile saved.");
     });
   }
@@ -94,7 +96,7 @@ export default function Settings() {
   }
   return (
     <>
-      <h1>My profile</h1>
+      <h1>⚙️ My profile</h1>
       <p className="subtitle">Manage your profile and account details.</p>
       <section className="profile-banner">
         <div className="banner-rings" />
@@ -119,11 +121,24 @@ export default function Settings() {
       </section>
       <div className="settings-grid">
         <section className="panel">
-          <h2>Profile details</h2>
+          <div className="section-heading profile-details-heading">
+            <h2>Profile details</h2>
+            {!editing && <button type="button" className="secondary profile-edit-button" onClick={() => { setErrors({}); setEditing(true); }}><Pencil size={15} /> Edit</button>}
+          </div>
+          {!editing ? <dl className="profile-details-display">
+            {fields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{user[key] || 'Not provided'}</dd></div>)}
+            <div className="wide"><dt>Bio</dt><dd>{user.bio || 'Not provided'}</dd></div>
+          </dl> :
           <form onSubmit={save}>
             <div className="form-grid">
               {fields.map(([key, label, max]) => (
-                <Field
+                key === "timezone" ? <div className="field" key={key}>
+                  <label htmlFor="timezone">Timezone</label>
+                  <select id="timezone" required value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
+                    {[...new Set([form.timezone, ...zones])].filter(Boolean).map(zone => <option key={zone} value={zone}>{zone}</option>)}
+                  </select>
+                  {errors.timezone && <span role="alert">{errors.timezone}</span>}
+                </div> : <Field
                   key={key}
                   label={label}
                   name={key}
@@ -147,11 +162,6 @@ export default function Settings() {
                   onChange={(e) => setForm({ ...form, [key]: e.target.value })}
                 />
               ))}
-              <datalist id="timezones">
-                {zones.map((z) => (
-                  <option key={z}>{z}</option>
-                ))}
-              </datalist>
               <div className="field wide">
                 <label htmlFor="bio">Bio</label>
                 <textarea
@@ -162,8 +172,8 @@ export default function Settings() {
                 />
               </div>
             </div>
-            <Submit busy={!!busy}>Save changes</Submit>
-          </form>
+            <div className="profile-edit-actions"><Submit busy={!!busy}>Save changes</Submit><button type="button" className="secondary" disabled={!!busy} onClick={() => { setForm(Object.fromEntries([...fields.map((f) => f[0]), "bio"].map((k) => [k, user[k] || ""]))); setErrors({}); setEditing(false); }}>Cancel</button></div>
+          </form>}
         </section>
         <section className="panel">
           <h2>
@@ -182,7 +192,7 @@ export default function Settings() {
                 name={key}
                 type="password"
                 required
-                minLength={key === "currentPassword" ? 1 : 8}
+                minLength={key === "currentPassword" ? 1 : 10}
                 maxLength={72}
                 autoComplete={
                   key === "currentPassword"
@@ -196,12 +206,14 @@ export default function Settings() {
           </form>
         </section>
       </div>
+      <div className="settings-sections">
       <PrivacySettings />
       <ReminderSettings savedTimezone={savedTimezone} onTimezoneSaved={(timezone) => {
         setSavedTimezone(timezone);
         setForm((current) => ({ ...current, timezone }));
         updateUser({ ...user, timezone });
       }} />
+      </div>
     </>
   );
 }

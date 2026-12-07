@@ -40,7 +40,6 @@
     if(!success)pending.oldResultCleared=true;
     if(pending.oldResultCleared && /^You solved this challenge\./i.test(success?.textContent.trim()||'')){
       const submission=pending;pending=null;
-      if(!submission.sourceCode?.trim()){window.postMessage({type:'CODEORBIT_HACKERRANK_ERROR'},location.origin);return;}
       window.postMessage({type:'CODEORBIT_HACKERRANK_ACCEPTED',submission},location.origin);
     }
   }).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled']});

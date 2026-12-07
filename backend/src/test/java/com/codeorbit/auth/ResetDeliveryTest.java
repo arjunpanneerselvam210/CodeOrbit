@@ -10,6 +10,18 @@ import static org.mockito.Mockito.*;
 
 class ResetDeliveryTest {
     @SuppressWarnings("unchecked")
+    @Test void smtpBuildsAnEmailVerificationMessage() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(sender);
+        var delivery = new ResetDelivery("smtp", "noreply@example.com", "smtp.example.com", provider, "", new org.springframework.web.client.RestTemplate());
+        delivery.sendVerification("user@example.com", "https://example.com/verify-email?token=test-token");
+        var message=org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(sender).send(message.capture());
+        assertThat(message.getValue().getSubject()).isEqualTo("Verify your CodeOrbit email");
+        assertThat(message.getValue().getText()).contains("verify-email?token=test-token", "24 hours");
+    }
+    @SuppressWarnings("unchecked")
     @Test void smtpDeliversTheResetLinkAndRequiresConfiguration() {
         JavaMailSender sender = mock(JavaMailSender.class);
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);

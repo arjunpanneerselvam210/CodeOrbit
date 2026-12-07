@@ -25,6 +25,14 @@ public class GithubClient {
     public JsonNode post(String token, String path, Object body) {
         return request(token, HttpMethod.POST, path, body);
     }
+    public void revokeGrant(String clientId, String secret, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBasicAuth(clientId, secret);
+        headers.setAccept(List.of(MediaType.parseMediaType("application/vnd.github+json")));
+        headers.set("X-GitHub-Api-Version", "2022-11-28");
+        http.exchange(java.net.URI.create("https://api.github.com/applications/" + segment(clientId) + "/grant"),
+                HttpMethod.DELETE, new HttpEntity<>(Map.of("access_token", token), headers), Void.class);
+    }
     public JsonNode put(String token, String path, Object body) {
         return request(token, HttpMethod.PUT, path, body);
     }

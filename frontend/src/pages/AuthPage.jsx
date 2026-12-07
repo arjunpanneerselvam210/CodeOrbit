@@ -5,7 +5,6 @@ import {
   LockKeyhole,
   UserRound,
   AtSign,
-  Phone,
   ArrowRight,
 } from "lucide-react";
 import { Brand, Field, Submit, notify } from "../components/UI";
@@ -40,6 +39,7 @@ export default function AuthPage({ mode }) {
   const [message, setMessage] = useState("");
   const [title, subtitle, button] = screens[mode];
   const register = mode === "register";
+  const missingResetToken = mode === "reset" && !params.get("token")?.trim();
   if (user && ["login", "register"].includes(mode))
     return <Navigate to="/dashboard" replace />;
   async function submit(e) {
@@ -107,6 +107,12 @@ export default function AuthPage({ mode }) {
         <section className="auth-card">
           <h1>{title}</h1>
           <p className="subtitle">{subtitle}</p>
+          {missingResetToken ? (
+            <div role="alert">
+              <p>This reset link is missing its token. Request a new link to reset your password.</p>
+              <Link to="/forgot-password">Request a new reset link</Link>
+            </div>
+          ) : (
           <form onSubmit={submit}>
             {register &&
               field("fullName", "Full name", UserRound, "text", {
@@ -125,11 +131,6 @@ export default function AuthPage({ mode }) {
                 placeholder: "you@example.com",
                 maxLength: 254,
               })}
-            {register &&
-              field("phone", "Phone number (optional)", Phone, "tel", {
-                required: false,
-                autoComplete: "tel",
-              })}
             {mode !== "forgot" &&
               field(
                 mode === "reset" ? "newPassword" : "password",
@@ -137,7 +138,7 @@ export default function AuthPage({ mode }) {
                 LockKeyhole,
                 "password",
                 {
-                  minLength: mode === "login" ? 1 : 8,
+                  minLength: mode === "login" ? 1 : 10,
                   maxLength: 72,
                   autoComplete:
                     mode === "login" ? "current-password" : "new-password",
@@ -167,6 +168,7 @@ export default function AuthPage({ mode }) {
               <ArrowRight size={16} />
             </Submit>
           </form>
+          )}
           <footer>
             {mode === "login" ? (
               <>

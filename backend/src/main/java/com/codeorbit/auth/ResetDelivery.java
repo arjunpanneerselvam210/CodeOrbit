@@ -44,18 +44,28 @@ public class ResetDelivery {
     }
 
     public void send(String recipient, String link) {
+        sendMessage(recipient, link, "Reset your CodeOrbit password",
+                "Use this link to reset your CodeOrbit password. It expires in 30 minutes.", "password reset");
+    }
+
+    public void sendVerification(String recipient, String link) {
+        sendMessage(recipient, link, "Verify your CodeOrbit email",
+                "Use this link to verify your CodeOrbit email address. It expires in 24 hours.", "email verification");
+    }
+
+    private void sendMessage(String recipient, String link, String subject, String introduction, String purpose) {
         if (mode.equals("log")) {
-            log.info("Development password reset link: {}", link);
+            log.info("Development {} link: {}", purpose, link);
             return;
         }
-        String text = "Use this link to reset your CodeOrbit password. It expires in 30 minutes.\n\n" + link
+        String text = introduction + "\n\n" + link
                 + "\n\nIf you did not request this, you can ignore this message.";
         if (mode.equals("brevo")) {
             HttpHeaders headers = new HttpHeaders();
             headers.set("api-key", apiKey);
             headers.setContentType(MediaType.APPLICATION_JSON);
             var body = Map.of("sender", Map.of("email", from, "name", "CodeOrbit"),
-                    "to", List.of(Map.of("email", recipient)), "subject", "Reset your CodeOrbit password", "textContent", text);
+                    "to", List.of(Map.of("email", recipient)), "subject", subject, "textContent", text);
             try { http.postForEntity("https://api.brevo.com/v3/smtp/email", new HttpEntity<>(body, headers), Void.class); }
             catch (RestClientException e) { log.warn("Password reset email delivery failed; check Brevo configuration and provider availability."); }
             return;
@@ -63,7 +73,7 @@ public class ResetDelivery {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(recipient);
-        message.setSubject("Reset your CodeOrbit password");
+        message.setSubject(subject);
         message.setText(text);
         try { sender.send(message); }
         catch (org.springframework.mail.MailException e) {

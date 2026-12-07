@@ -8,15 +8,63 @@
     language: ".submission-info .programming-language", // Submitted language.
     code: "#program-source-text" // Source shown on the submission detail page.
   };
-  let queued=false, lastUrl="";
+  let queued=false, lastUrl="", reading=false;
+  function submissionTime(cell) {
+    const text=cell?.textContent?.replace(/\s+/g,' ').trim() || '';
+    const match=text.match(/^([A-Za-z]{3})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*UTC([+-]\d+(?:\.\d+)?)$/i);
+    if (!match) return undefined;
+    const month=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].findIndex(x=>x.toLowerCase()===match[1].toLowerCase());
+    const offset=Number(match[6]);
+    if (month<0 || Math.abs(offset)>14 || +match[4]>23 || +match[5]>59) return undefined;
+    const local=new Date(Date.UTC(+match[3],month,+match[2],+match[4],+match[5]));
+    if (local.getUTCFullYear()!==+match[3] || local.getUTCMonth()!==month || local.getUTCDate()!==+match[2]) return undefined;
+    const date=new Date(local.getTime()-offset*3600000);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  }
   function find(selector,name) {
     const node=document.querySelector(selector);
     if (!node) console.info("[CodeOrbit] could not find "+name);
     return node;
   }
-  function scan() {
+  async function historyTime(owner, submissionId) {
+    try {
+      const url=new URL('/submissions/'+encodeURIComponent(owner),location.origin);
+      const response=await fetch(url.href,{credentials:'same-origin'});
+      if (!response.ok || new URL(response.url).origin!==location.origin) return undefined;
+      const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+      const signed=doc.querySelector('#header a[href^="/profile/"]')?.getAttribute('href')?.match(/^\/profile\/([^/]+)\/?$/)?.[1];
+      if (!signed || signed.toLowerCase()!==owner.toLowerCase()) return undefined;
+      const row=doc.querySelector('tr[data-submission-id="'+submissionId+'"]');
+      return submissionTime(row?.querySelectorAll('td')?.[1]);
+    } catch { return undefined; }
+  }
+  async function apiTime(owner, submissionId) {
+    try {
+      // Most captures are recent; request older history only when needed. A
+      // bounded second page lets users recover older code without importing or
+      // automatically pushing their entire history.
+      for (const [from,count] of [[1,100],[101,9900]]) {
+        const url=new URL('/api/user.status',location.origin);
+        url.searchParams.set('handle',owner); url.searchParams.set('from',String(from)); url.searchParams.set('count',String(count));
+        const response=await fetch(url.href,{credentials:'same-origin'});
+        if (!response.ok || new URL(response.url).origin!==location.origin) return undefined;
+        const data=await response.json();
+        if (data.status!=='OK' || !Array.isArray(data.result)) return undefined;
+        const row=data.result.find(item=>String(item.id)===submissionId);
+        if (row) {
+          if (row.verdict!=='OK' || !row.author?.members?.some(member=>member.handle?.toLowerCase()===owner.toLowerCase())
+              || !Number.isSafeInteger(row.creationTimeSeconds) || row.creationTimeSeconds<=0) return undefined;
+          const date=new Date(row.creationTimeSeconds*1000);
+          return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+        }
+        if (data.result.length<count) return undefined;
+      }
+      return undefined;
+    } catch { return undefined; }
+  }
+  async function scan() {
     const match=location.pathname.match(SELECTORS.detailUrl);
-    if (!match || lastUrl===location.href) return;
+    if (!match || lastUrl===location.href || reading) return;
     const submissionId=match[2] || match[4];
     const row=document.querySelector("tr.highlighted-row");
     const cells=row?.querySelectorAll("td");
@@ -32,17 +80,24 @@
     const problemPath=new URL(problem.href,location.href).pathname.match(/\/(?:contest|gym|problemset)\/(?:problem\/(\d+)\/([A-Za-z0-9]+)|(\d+)\/problem\/([A-Za-z0-9]+))/);
     const title=(problem.getAttribute?.("title") || problem.textContent).trim().replace(/^[A-Za-z0-9]+\s*[-.]\s*/,"");
     if (!problemPath || !title || !language.textContent.trim()) {console.info("[CodeOrbit] could not find problem metadata");return;}
-    lastUrl=location.href;
+    reading=true;
+    const pageUrl=location.href;
+    const owner=login.getAttribute('href').match(/^\/profile\/([^/]+)\/?$/i)?.[1];
+    const submittedAt=submissionTime(cells?.[1]) || (owner && (await apiTime(owner,submissionId) || await historyTime(owner,submissionId)));
+    reading=false;
+    if (location.href!==pageUrl) return;
+    if (!submittedAt) { lastUrl=pageUrl; codeOrbitUI.toast('Could not verify the submission time from recent Codeforces history. The submission was not pushed.'); return; }
+    lastUrl=pageUrl;
     const lines=source.querySelectorAll?.("ol.linenums > li");
     const sourceCode=lines?.length ? Array.from(lines, line=>line.textContent).join("\n") : source.textContent;
     codeOrbitUI.capture({platform:"CODEFORCES",platformProblemId:(problemPath[1] || problemPath[3])+(problemPath[2] || problemPath[4]),title,
       problemUrl:new URL(problem.href,location.href).href,language:codeOrbitUI.language(language.textContent),status:"ACCEPTED",
-      sourceCode,externalSubmissionId:submissionId});
+      sourceCode,submittedAt,externalSubmissionId:submissionId});
   }
   const observer=new MutationObserver(()=>{
     if (queued) return;
-    queued=true;setTimeout(()=>{queued=false;try{scan();}catch{console.info("[CodeOrbit] could not read submission");}},400);
+    queued=true;setTimeout(()=>{queued=false;scan().catch(()=>console.info("[CodeOrbit] could not read submission"));},400);
   });
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
-  try {scan();}catch{console.info("[CodeOrbit] could not read submission");}
+  scan().catch(()=>console.info("[CodeOrbit] could not read submission"));
 })();

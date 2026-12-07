@@ -1,7 +1,11 @@
 services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:5433:5432"
   backend:
     environment:
-      ADDITIONAL_FRONTEND_ORIGIN: http://localhost:5173
+      FRONTEND_URL: http://localhost:5173
+      ADDITIONAL_FRONTEND_ORIGIN: http://localhost:8081
     ports: !override
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8082:8080"

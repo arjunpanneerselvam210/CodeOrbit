@@ -11,8 +11,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 @SpringBootTest @AutoConfigureMockMvc
 class SocialIntegrationTest {
- @Autowired MockMvc mvc;@Autowired ObjectMapper json;
- private String register(String name) throws Exception {var f=Map.of("username",name,"fullName",name,"email",name+"@example.test","password","test-password","confirmPassword","test-password");return json.readTree(mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(f))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("accessToken").asText();}
+ @Autowired MockMvc mvc;@Autowired ObjectMapper json;@Autowired com.codeorbit.user.UserRepository users;@Autowired org.springframework.jdbc.core.JdbcTemplate db;
+ private String register(String name) throws Exception {var f=Map.of("username",name,"fullName",name,"email",name+"@example.test","password","test-password","confirmPassword","test-password");var result=json.readTree(mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(f))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("accessToken").asText();var user=users.findByEmail(name+"@example.test").orElseThrow();user.setEmailVerified(true);users.saveAndFlush(user);db.update("update profile_privacy set searchable=true where user_id=?",user.getId());return result;}
  @Test void everySectionCanBeHiddenFromAStranger() throws Exception {
   String owner=register("privacy_owner"),stranger=register("privacy_viewer");
   var sections=List.of("location","socialLinks","platformStats","heatmap","learningProgress","topics","githubSolutions","followLists");

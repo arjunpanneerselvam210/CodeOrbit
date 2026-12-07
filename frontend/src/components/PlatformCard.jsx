@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   Code2,
   Braces,
@@ -53,14 +54,17 @@ export default function PlatformCard({ account: a, onAction, busy }) {
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
   const metrics = [
-    ["Total", a.importedTotal],
-    ["Easy", a.importedEasy],
-    ["Medium", a.importedMedium],
-    ["Hard", a.importedHard],
+    [a.platform === "HACKERRANK" ? "Tracked solves" : a.platform === "CODEFORCES" && a.profileSolvedTotal != null ? "Profile total" : "Total", a.platform === "HACKERRANK" ? a.trackedTotal : a.platform === "CODEFORCES" && a.profileSolvedTotal != null ? a.profileSolvedTotal : a.importedTotal],
+    ...(a.platform === "HACKERRANK" ? [["Recent challenges", a.publicHistoryTotal]] : []),
+    ...(a.platform === "HACKERRANK" ? [] : [
+    ...([a.importedEasy, a.importedMedium, a.importedHard].some(value => value != null)
+      ? [["Easy", a.importedEasy], ["Medium", a.importedMedium], ["Hard", a.importedHard]]
+      : [["Difficulty", null]]),
     ["Attempted", a.importedAttempted],
+    ]),
   ];
-  const canSync = ["LEETCODE", "CODEFORCES", "GFG"].includes(a.platform);
-  const canVerify = ["LEETCODE", "CODEFORCES", "GFG", "HACKERRANK"].includes(a.platform);
+  const canSync = ["LEETCODE", "CODEFORCES", "GFG", "CODECHEF"].includes(a.platform);
+  const canVerify = ["LEETCODE", "CODEFORCES", "GFG", "HACKERRANK", "CODECHEF"].includes(a.platform);
   const status =
     a.connectionStatus === "ERROR"
       ? "Error"
@@ -88,9 +92,9 @@ export default function PlatformCard({ account: a, onAction, busy }) {
           <div key={label}>
             <dt>{label}</dt>
             <dd className={"metric-" + label.toLowerCase()}>
-              {value ?? (
+              {value ?? (a.platform === "HACKERRANK" && a.hackerLoading ? "Loading…" : label === "Difficulty" ? "Not available" :
                 <abbr
-                  title="This platform does not provide this data."
+                  title={label === "Recent challenges" ? "HackerRank public recent challenge history is unavailable." : "This data is unavailable."}
                   aria-label="Not available"
                 >
                   —
@@ -100,12 +104,13 @@ export default function PlatformCard({ account: a, onAction, busy }) {
           </div>
         ))}
       </dl>
-      <div className="last-sync">
+      {a.platform !== "HACKERRANK" && <div className="last-sync">
         <small>Last synced</small>
         <span title={a.lastSyncedAt || undefined}>
           {relativeTime(a.lastSyncedAt)}
         </span>
-      </div>
+      </div>}
+      {a.platform === "HACKERRANK" && <div className="last-sync"><small>Profile total</small><span>Unavailable</span></div>}
       <span className={"platform-status " + status.split(" ")[0].toLowerCase()}>
         {status}
       </span>
@@ -163,8 +168,10 @@ export default function PlatformCard({ account: a, onAction, busy }) {
           {a.lastError}
         </p>
       )}
-      {a.platform === "CODECHEF" && <p className="subtitle">CodeChef integration is retired. Existing history is preserved.</p>}
-      {a.profileSolvedTotal != null && <p className="subtitle">Profile total: {a.profileSolvedTotal} solved (includes activity shown on Codeforces; public API total is listed above).</p>}
+      {a.platform === "HACKERRANK" && <div className="platform-note">
+        {a.hackerBadges?.length > 0 && <div className="hackerrank-badges" aria-label="HackerRank badge progress">{a.hackerBadges.map(b => <span key={b.badge}>{b.badge}: <strong>{b.solved}</strong></span>)}</div>}
+        <span>Recent challenges and badge counts are not an overall total. </span><Link to="/submissions?platform=HACKERRANK&status=ACCEPTED">View tracked solves →</Link>
+      </div>}
     </article>
   );
 }

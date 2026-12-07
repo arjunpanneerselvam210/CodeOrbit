@@ -93,7 +93,7 @@ export function Toast() {
   if (!message) return null;
   const Icon = message.error ? CircleAlert : CheckCircle2;
   return (
-    <div className="toast" role="status">
+    <div className="toast" role={message.error ? "alert" : "status"}>
       <Icon size={18} />
       {message.text}
       <button aria-label="Dismiss" onClick={() => setMessage(null)}>

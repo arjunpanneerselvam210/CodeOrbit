@@ -9,5 +9,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> lockById(long id);
     Optional<User> findByEmail(String email);
     boolean existsByEmailAndIdNot(String email, Long id);
-    boolean existsByUsernameAndIdNot(String username, Long id);
+    boolean existsByUsernameIgnoreCaseAndIdNot(String username, Long id);
 }

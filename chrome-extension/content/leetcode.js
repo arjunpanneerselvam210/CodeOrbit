@@ -17,22 +17,33 @@
     return url.pathname.match(/^\/users\/([^/]+)\//)?.[1]?.toLowerCase() || null;
   }
   function scan() {
-    const match = location.pathname.match(/^\/submissions\/detail\/(\d+)\/?$/);
+    const match = location.pathname.match(/^\/submissions\/detail\/(\d+)\/?$/)
+      || location.pathname.match(/^\/problems\/[^/]+\/submissions\/(\d+)\/?$/);
     if (!match || lastUrl === location.href) return;
     const result = document.querySelector("[data-e2e-locator='submission-result']");
     if (!result || !/^accepted$/i.test(result.textContent.trim())) return;
+    const inline = location.pathname.startsWith('/problems/');
+    let detail = result;
+    if (inline) {
+      // The embedded result is separate from the problem description and the
+      // editor. Require the author and source to be inside the same result.
+      while (detail && !(detail.querySelector('a[href^="/u/"]') && detail.querySelector('pre code[class*="language-"]'))) detail = detail.parentElement;
+      if (!detail || detail === document.body || detail === document.documentElement) return;
+    }
     const owner = signedInHandle();
-    const author = profileHandle(document.querySelector('main a[href^="/u/"], #main-content a[href^="/u/"]')?.href);
+    const author = profileHandle((inline ? detail.querySelector('a[href^="/u/"]') : document.querySelector('main a[href^="/u/"], #main-content a[href^="/u/"]'))?.href);
     if (!owner || !author || owner !== author) return;
-    const problem = document.querySelector('h3 a[href^="/problems/"]');
-    const problemUrl = problem && new URL(problem.href, location.href);
+    const problem = document.querySelector(inline ? 'h1 a[href^="/problems/"]' : 'h3 a[href^="/problems/"]');
+    const inlineSlug = inline && location.pathname.match(/^\/problems\/([a-z0-9-]+)\/submissions\/\d+\/?$/i)?.[1];
+    const problemUrl = problem ? new URL(problem.href, location.href) : inlineSlug ? new URL('/problems/'+inlineSlug+'/',location.origin) : null;
     const slug = problemUrl?.origin === location.origin && problemUrl.pathname.match(/^\/problems\/([^/]+)\/?$/)?.[1];
-    const source = document.querySelector('main pre code[class*="language-"], #main-content pre code[class*="language-"]');
+    if (inline && !location.pathname.startsWith('/problems/'+slug+'/submissions/')) return;
+    const source = inline ? detail.querySelector('pre code[class*="language-"]') : document.querySelector('main pre code[class*="language-"], #main-content pre code[class*="language-"]');
     const language = source?.className?.match(/(?:^|\s)language-([^\s]+)/)?.[1];
-    const title = problem?.textContent.trim();
+    const title = (problem?.textContent.trim() || (inlineSlug && document.title.replace(/\s*-\s*LeetCode\s*$/i, '').trim()) || '').replace(/^\d+\.\s*/, '');
     if (!slug || !title || !language || !source?.textContent.trim()) return;
     // LeetCode renders the submission timestamp in the browser's local time.
-    const timestamp = Array.from(document.querySelectorAll('main span, #main-content span'))
+    const timestamp = Array.from(inline ? detail.querySelectorAll('span') : document.querySelectorAll('main span, #main-content span'))
       .map(node => node.textContent.trim())
       .find(text => /^submitted at\s+[A-Za-z]{3} \d{1,2}, \d{4} \d{2}:\d{2}$/.test(text));
     const parsed = timestamp && new Date(timestamp.replace(/^submitted at\s+/, ''));

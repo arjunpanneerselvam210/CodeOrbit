@@ -4,6 +4,7 @@ import {buildSubmissionId,resultMessage,createHandled} from "../utils/helpers.js
 const handled = createHandled();
 const claimKey = key => "claim:" + key;
 let activeSession = 0;
+let refreshInFlight = null;
 async function session() { return (await chrome.storage.local.get("session")).session; }
 async function clearSession() {
   activeSession++;
@@ -19,10 +20,24 @@ async function tokenCall(fn) {
   catch (error) {
     if (error.status!==401) throw error;
     try {
-      const refreshed=await request("/auth/refresh",{method:"POST",body:{refreshToken:current.refreshToken}});
-      const latest=await session();
-      if (generation!==activeSession || latest?.refreshToken!==current.refreshToken) throw new Error("The account changed. Sign in again.");
-      await chrome.storage.local.set({session:refreshed});
+      let latest=await session();
+      if (generation!==activeSession || latest?.user?.id!==current.user.id) throw new Error("The account changed. Sign in again.");
+      if (latest.refreshToken===current.refreshToken) {
+        if (!refreshInFlight || refreshInFlight.token!==current.refreshToken || refreshInFlight.generation!==generation) {
+          const token=current.refreshToken;
+          const promise=(async()=>{
+            const refreshed=await request("/auth/refresh",{method:"POST",body:{refreshToken:token}});
+            const saved=await session();
+            if (generation!==activeSession || saved?.refreshToken!==token) throw new Error("The account changed. Sign in again.");
+            await chrome.storage.local.set({session:refreshed});
+            return refreshed;
+          })();
+          refreshInFlight={token,generation,promise};
+          promise.finally(()=>{if(refreshInFlight?.promise===promise)refreshInFlight=null;}).catch(()=>{});
+        }
+        latest=await refreshInFlight.promise;
+      }
+      const refreshed=latest;
       return await fn(refreshed.accessToken);
     } catch (refreshError) {
       if (refreshError.status===401 && generation===activeSession) {
@@ -37,12 +52,12 @@ function trusted(sender) {
   if (sender.id!==chrome.runtime.id) return false;
   const url=sender.url || "";
   return url.startsWith(chrome.runtime.getURL("")) ||
-    /^https:\/\/(codeforces\.com|leetcode\.com|www\.geeksforgeeks\.org|www\.hackerrank\.com)\//.test(url);
+    /^https:\/\/(codeforces\.com|leetcode\.com|www\.geeksforgeeks\.org|www\.hackerrank\.com|www\.codechef\.com)\//.test(url);
 }
 function contentSender(sender) {
   try {
     const url=new URL(sender.url);
-    return sender.tab?.id!=null && url.protocol==="https:" && ["codeforces.com","leetcode.com","www.geeksforgeeks.org","www.hackerrank.com"].includes(url.hostname);
+    return sender.tab?.id!=null && url.protocol==="https:" && ["codeforces.com","leetcode.com","www.geeksforgeeks.org","www.hackerrank.com","www.codechef.com"].includes(url.hostname);
   } catch { return false; }
 }
 async function persistResult(submission,result) {
@@ -60,9 +75,13 @@ async function dispatch(message,sender) {
       await chrome.storage.local.set({session:data});
       return {user:data.user};
     }
-    case "LOGOUT":
+    case "LOGOUT": {
       if (contentSender(sender)) throw new Error("Invalid request.");
-      await clearSession(); return {};
+      const current=await session();
+      await clearSession();
+      if (current?.refreshToken) await request("/auth/logout",{method:"POST",body:{refreshToken:current.refreshToken}}).catch(()=>{});
+      return {};
+    }
     case "STATUS": {
       const current=await session();
       const stored=await chrome.storage.local.get(["activity","lastResult","askBeforePushing","lastSubmission"]);
@@ -103,12 +122,45 @@ async function dispatch(message,sender) {
         });
       });
     }
+    case "CODEFORCES_HISTORY_RUN": {
+      if (!contentSender(sender)) throw new Error("Invalid sender.");
+      const url = new URL(sender.url);
+      const match = url.hostname === "codeforces.com" && url.pathname.match(/^\/submissions\/([A-Za-z0-9_.-]+)(?:\/page\/(\d+))?\/?$/);
+      const current = await session();
+      if (!match || !current || match[1].toLowerCase() !== String(message.username).toLowerCase())
+        throw new Error("Sign in to CodeOrbit and open your own Codeforces submissions.");
+      const key = "codeforces-history-run:" + sender.tab.id;
+      let run = (await chrome.storage.session.get(key))[key];
+      if (message.action === "start") {
+        run = {username:match[1],userId:current.user.id,expected:1,imported:0,duplicates:0,skipped:0,started:Date.now()};
+        await chrome.storage.session.set({[key]:run});
+        return {run};
+      }
+      if (!run || run.userId !== current.user.id || run.username.toLowerCase() !== match[1].toLowerCase()
+          || Date.now() - run.started > 30 * 60 * 1000) {
+        await chrome.storage.session.remove(key);
+        return {run:null};
+      }
+      if (message.action === "get") return {run};
+      if (message.action === "stop") { await chrome.storage.session.remove(key); return {}; }
+      const page = Number(match[2] || 1);
+      if (message.action !== "advance" || page !== run.expected || !Number.isSafeInteger(message.imported)
+          || !Number.isSafeInteger(message.duplicates) || !Number.isSafeInteger(message.skipped)
+          || [message.imported,message.duplicates,message.skipped].some(n => n < 0 || n > 500)
+          || (message.next !== null && message.next !== page + 1)) throw new Error("Invalid history progress.");
+      run.imported += message.imported; run.duplicates += message.duplicates; run.skipped += message.skipped;
+      if (message.next === null) { await chrome.storage.session.remove(key); return {run,complete:true}; }
+      if (message.next > 200) { await chrome.storage.session.remove(key); throw new Error("Stopped at the 200 page limit."); }
+      run.expected = message.next;
+      await chrome.storage.session.set({[key]:run});
+      return {run};
+    }
     case "CLAIM": {
       if (!contentSender(sender)) throw new Error("Invalid sender.");
       const own=await session();
       if (!own) throw new Error("Sign in to CodeOrbit in the extension.");
       const host=new URL(sender.url).hostname;
-      const expected={"codeforces.com":"CODEFORCES","leetcode.com":"LEETCODE","www.geeksforgeeks.org":"GFG","www.hackerrank.com":"HACKERRANK"}[host];
+      const expected={"codeforces.com":"CODEFORCES","leetcode.com":"LEETCODE","www.geeksforgeeks.org":"GFG","www.hackerrank.com":"HACKERRANK","www.codechef.com":"CODECHEF"}[host];
       if (message.submission?.platform!==expected || message.submission?.status!=="ACCEPTED") throw new Error("Invalid submission.");
       let submission=message.submission;
       if (!submission.externalSubmissionId) {
@@ -145,12 +197,15 @@ async function dispatch(message,sender) {
     case "RETRY": {
       const stored=await chrome.storage.local.get(["lastSubmission","lastResult"]);
       if (!stored.lastSubmission) throw new Error("No submission is available to retry.");
+      if (contentSender(sender) && (!message.expected || message.expected.platform !== stored.lastSubmission.platform
+          || message.expected.externalSubmissionId !== stored.lastSubmission.externalSubmissionId))
+        throw new Error("A newer submission replaced this retry. Open CodeOrbit to review it.");
       const id=stored.lastResult?.submissionId;
       let result;
       if (id) result=resultMessage(await tokenCall(token=>request("/github/sync/"+id,{method:"POST",token,body:{}})));
       else {
         const data=await tokenCall(token=>postSubmission(token,stored.lastSubmission));
-        const sync=data.sync || await tokenCall(token=>request("/github/sync/"+data.submission.id,{method:"POST",token,body:{}}));
+        const sync=data.sync || (contentSender(sender) && stored.lastSubmission.skipAutoSync ? null : await tokenCall(token=>request("/github/sync/"+data.submission.id,{method:"POST",token,body:{}})));
         result={...resultMessage(sync),submissionId:data.submission.id};
       }
       await chrome.storage.local.set({lastResult:{...stored.lastResult,...result}});

@@ -19,4 +19,6 @@ public class GithubOAuthState {
     private Instant expiresAt;
     @Column(nullable = false)
     private boolean used;
+    @Column(nullable = false)
+    private boolean privateRepositories;
 }
