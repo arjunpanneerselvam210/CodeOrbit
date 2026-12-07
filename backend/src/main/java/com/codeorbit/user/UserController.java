@@ -39,9 +39,8 @@ public class UserController {
         return avatars.upload(id, file);
     }
     @GetMapping("/me/avatar")
-    ResponseEntity<FileSystemResource> avatar(@AuthenticationPrincipal Long id) {
-        Path path = avatars.current(id);
-        MediaType type = MediaTypeFactory.getMediaType(path.getFileName().toString()).orElse(MediaType.APPLICATION_OCTET_STREAM);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(new FileSystemResource(path));
+    ResponseEntity<org.springframework.core.io.Resource> avatar(@AuthenticationPrincipal Long id) {
+        var avatar = avatars.current(id);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(avatar.type()).body(avatar.resource());
     }
 }

@@ -17,9 +17,16 @@ import static org.springframework.http.HttpStatus.*;
 public class AvatarService {
     private final Path directory;
     private final ProfileRepository profiles;
-    public AvatarService(@Value("${app.upload-dir}") String directory, ProfileRepository profiles) {
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final boolean databaseStorage;
+    public AvatarService(@Value("${app.upload-dir}") String directory, ProfileRepository profiles,
+                         org.springframework.jdbc.core.JdbcTemplate jdbc,
+                         @Value("${app.avatar-storage:filesystem}") String storage) {
         this.directory = Path.of(directory).toAbsolutePath();
         this.profiles = profiles;
+        this.jdbc = jdbc;
+        this.databaseStorage = "database".equals(storage);
+        if (!databaseStorage && !"filesystem".equals(storage)) throw new IllegalArgumentException("Invalid avatar storage");
     }
 
     @Transactional
@@ -27,6 +34,14 @@ public class AvatarService {
         if (file.isEmpty() || file.getSize() > 2 * 1024 * 1024)
             throw new ResponseStatusException(BAD_REQUEST, "Choose an image between 1 byte and 2 MB");
         String type = inspect(file);
+        if (databaseStorage) {
+            UserProfile profile = profiles.lockByUserId(id);
+            byte[] bytes = file.getBytes();
+            int updated = jdbc.update("update avatar_blobs set image_data=? where user_id=?", bytes, id);
+            if (updated == 0) jdbc.update("insert into avatar_blobs (user_id,image_data) values (?,?)", id, bytes);
+            profile.setAvatarUrl(UUID.randomUUID() + "." + type);
+            return ProfileView.from(profile);
+        }
         Files.createDirectories(directory);
         Path path = directory.resolve(UUID.randomUUID() + "." + type);
         UserProfile profile = profiles.lockByUserId(id);
@@ -57,11 +72,18 @@ public class AvatarService {
             } finally { reader.dispose(); }
         } catch (IOException | IllegalArgumentException e) { throw invalid(); }
     }
-    public Path current(long id) {
+    public record StoredAvatar(org.springframework.core.io.Resource resource, org.springframework.http.MediaType type) {}
+    public StoredAvatar current(long id) {
         String name = profiles.findByUserId(id).getAvatarUrl();
-        if (name == null || !Files.isRegularFile(directory.resolve(name)))
-            throw new ResponseStatusException(NOT_FOUND, "Avatar unavailable");
-        return directory.resolve(name);
+        if (name == null) throw new ResponseStatusException(NOT_FOUND, "Avatar unavailable");
+        var type = org.springframework.http.MediaTypeFactory.getMediaType(name).orElse(org.springframework.http.MediaType.APPLICATION_OCTET_STREAM);
+        if (databaseStorage) {
+            var rows=jdbc.query("select image_data from avatar_blobs where user_id=?", (rs,n)->rs.getBytes(1),id);
+            if (!rows.isEmpty()) return new StoredAvatar(new org.springframework.core.io.ByteArrayResource(rows.get(0)), type);
+        }
+        Path path=directory.resolve(name);
+        if (!Files.isRegularFile(path)) throw new ResponseStatusException(NOT_FOUND, "Avatar unavailable");
+        return new StoredAvatar(new org.springframework.core.io.FileSystemResource(path),type);
     }
     private ResponseStatusException invalid() {
         return new ResponseStatusException(BAD_REQUEST, "Choose a valid PNG, JPEG or WebP image up to 16 megapixels");

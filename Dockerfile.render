@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certif
     mkdir -p /app/uploads /app/frontend && chown -R app:app /app
 WORKDIR /app
 COPY --from=backend /app/target/backend-0.1.0.jar /app/app.jar
+ENV AVATAR_STORAGE=database
 COPY --from=frontend /app/dist/ /app/frontend/
 COPY frontend/nginx.conf /app/nginx.template
 COPY scripts/render-entrypoint.sh /app/entrypoint.sh

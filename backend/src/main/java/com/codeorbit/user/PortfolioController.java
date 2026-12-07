@@ -87,8 +87,8 @@ public class PortfolioController {
                     && expectedUrl.equalsIgnoreCase(data.path("html_url").asText());
         } catch(RestClientException e) { return false; }
     }
-    @Transactional(readOnly=true) public ResponseEntity<FileSystemResource> avatar(@PathVariable String username) {
-        var path=avatars.current(profile(username).getUser().getId());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaTypeFactory.getMediaType(path.getFileName().toString()).orElse(MediaType.APPLICATION_OCTET_STREAM)).body(new FileSystemResource(path));
+    @Transactional(readOnly=true) public ResponseEntity<org.springframework.core.io.Resource> avatar(@PathVariable String username) {
+        var avatar=avatars.current(profile(username).getUser().getId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(avatar.type()).body(avatar.resource());
     }
 }
