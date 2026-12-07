@@ -7,7 +7,7 @@ sed -e "s/listen 80;/listen ${service_port};/" \
     -e 's@root /usr/share/nginx/html;@root /app/frontend;@' \
     -e 's@http://backend:8080@http://127.0.0.1:8080@' \
     /app/nginx.template > /etc/nginx/conf.d/default.conf
-su -s /bin/sh app -c 'exec java -XX:MaxRAMPercentage=60 -jar /app/app.jar --server.port=8080' &
+su -s /bin/sh app -c 'exec "$1" -XX:MaxRAMPercentage=60 -jar /app/app.jar --server.port=8080' sh "${JAVA_HOME}/bin/java" &
 backend_pid=$!
 nginx -g 'daemon off;' &
 nginx_pid=$!
