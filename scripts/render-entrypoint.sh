@@ -9,6 +9,14 @@ sed -e "s/listen 80;/listen ${service_port};/" \
     /app/nginx.template > /etc/nginx/conf.d/default.conf
 su -s /bin/sh app -c 'exec "$1" -XX:MaxRAMPercentage=60 -jar /app/app.jar --server.port=8080' sh "${JAVA_HOME}/bin/java" &
 backend_pid=$!
+trap 'kill "$backend_pid" ${nginx_pid:+"$nginx_pid"} 2>/dev/null || true' TERM INT EXIT
+while ! bash -c 'echo > /dev/tcp/127.0.0.1/8080' 2>/dev/null; do
+    if ! kill -0 "$backend_pid" 2>/dev/null; then
+        echo 'CodeOrbit backend stopped during startup' >&2
+        exit 1
+    fi
+    sleep 2
+done
 nginx -g 'daemon off;' &
 nginx_pid=$!
 trap 'kill "$backend_pid" "$nginx_pid" 2>/dev/null || true' TERM INT EXIT
