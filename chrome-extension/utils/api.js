@@ -1,5 +1,5 @@
-export const BACKEND_URL = "http://localhost:8080/api";
-export const DASHBOARD_URL = "http://localhost:5173";
+export const BACKEND_URL = "https://codeorbit-app.onrender.com/api";
+export const DASHBOARD_URL = "https://codeorbit-app.onrender.com";
 
 export async function request(path, {method="GET", body, token}={}) {
   let response;

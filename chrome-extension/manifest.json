@@ -10,7 +10,7 @@
   "host_permissions": [
     "https://codeforces.com/*",
     "https://leetcode.com/*",
-    "http://localhost:8080/*",
+    "https://codeorbit-app.onrender.com/*",
     "https://www.geeksforgeeks.org/*",
     "https://www.hackerrank.com/*",
     "https://www.codechef.com/*"

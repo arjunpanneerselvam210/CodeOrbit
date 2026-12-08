@@ -36,7 +36,7 @@
       const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="View commit";box.append(a);
     }
     if (/connect github/i.test(text)) {
-      const link=document.createElement("a");link.href="http://localhost:5173/github";link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open GitHub Sync";box.append(link);
+      const link=document.createElement("a");link.href="https://codeorbit-app.onrender.com/github";link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open GitHub Sync";box.append(link);
     }
     if (retry) {
       const b=document.createElement("button");b.textContent="Retry";
