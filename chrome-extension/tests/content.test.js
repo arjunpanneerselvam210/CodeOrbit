@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 
-async function exercise(script,{accepted=true,own=true,code=true,avatar=false,timestamp="submitted at Dec 02, 2026 13:54",historyOwner='owner',historyRow=true,apiOwner=null,apiPages=null,apiRequests=[]}={}) {
+async function exercise(script,{accepted=true,own=true,code=true,avatar=false,timestamp="submitted at Dec 02, 2026 13:54",historyOwner='owner',historyRow=true,apiOwner=null,apiPages=null,apiRequests=[],fresh=true}={}) {
   let capture=null;
   const codeforces=script==="codeforces";
   const nodes=codeforces?{
@@ -22,8 +22,11 @@ async function exercise(script,{accepted=true,own=true,code=true,avatar=false,ti
     'main pre code[class*="language-"], #main-content pre code[class*="language-"]':code?{textContent:"1class Solution {}",className:"language-java",cloneNode:()=>({textContent:"class Solution {}",querySelectorAll:()=>[]})}:null
   };
   const url=codeforces?"https://codeforces.com/contest/4/submission/123":"https://leetcode.com/submissions/detail/123/";
-  const document={querySelector:s=>nodes[s],querySelectorAll:()=>timestamp?[{textContent:timestamp}]:[],documentElement:{}};
-  const context={document,location:new URL(url),URL,console:{info(){}},setTimeout,
+  const document={addEventListener(){},querySelector:s=>nodes[s],querySelectorAll:()=>timestamp?[{textContent:timestamp}]:[],documentElement:{}};
+  const now=codeforces ? Date.parse(apiOwner || apiPages ? "2026-12-06T06:02:58Z" : "2026-12-02T08:24:00Z") : new Date("Dec 02, 2026 13:54").getTime();
+  class TestDate extends Date { static now(){return now;} }
+  const sessionStorage={getItem:()=>fresh?JSON.stringify({slug:'two-sum',problem:codeforces?'4A':null,at:now}):null,removeItem(){}};
+  const context={document,sessionStorage,Date:TestDate,location:new URL(url),URL,console:{info(){}},setTimeout,
     fetch:async url=>{apiRequests.push(new URL(url).searchParams.get('from'));return {ok:true,url, text:async()=>'',json:async()=>({status:'OK',result:apiPages ? (apiPages[new URL(url).searchParams.get('from')]||[]) : apiOwner?[{id:123,verdict:'OK',creationTimeSeconds:1796536978,author:{members:[{handle:apiOwner}]}}]:[]})}},
     DOMParser:class {parseFromString(){return {querySelector:s=>s.startsWith('#header')?{getAttribute:()=>'/profile/'+historyOwner}:historyRow?{querySelectorAll:()=>[{}, {textContent:'Dec/02/2026 13:54 UTC+5.5'}]}:null}}},
     MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{capture=s;},toast(){},language:x=>x.trim()}};
@@ -31,6 +34,12 @@ async function exercise(script,{accepted=true,own=true,code=true,avatar=false,ti
   await new Promise(resolve=>setImmediate(resolve));
   return capture;
 }
+test('LeetCode ignores previously viewed submissions without a new submit',async()=>{
+  assert.equal(await exercise('leetcode',{fresh:false}),null);
+});
+test('Codeforces ignores old submissions without a new submit',async()=>{
+  assert.equal(await exercise('codeforces',{fresh:false}),null);
+});
 test('Codeforces rejects timestamps from another account or an unrelated history',async()=>{
   assert.equal(await exercise('codeforces',{historyOwner:'someone-else'}),null);
   assert.equal(await exercise('codeforces',{historyRow:false}),null);
@@ -71,8 +80,11 @@ async function codeforcesDetail(time){
   const cells=[{textContent:"400763529"}, {textContent:time}, {}, {textContent:"C++23"}];
   const row={querySelectorAll:()=>cells,querySelector:s=>s.includes("verdict")?{textContent:"Accepted"}:s.includes("profile")?profile:problem};
   const source={textContent:"firstsecond",querySelectorAll:()=>[{textContent:"first"},{textContent:"second"}]};
-  const document={documentElement:{},querySelector:s=>s==="tr.highlighted-row"?row:s==="a[href$='/logout']"?{parentElement:{querySelector:()=>profile}}:s==="#program-source-text"?source:null};
-  const context={document,location:new URL("https://codeforces.com/problemset/submission/2276/400763529"),URL,console:{info(){}},setTimeout,MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{captured=s;},toast(){},language:x=>x.trim()}};
+  const document={addEventListener(){},documentElement:{},querySelector:s=>s==="tr.highlighted-row"?row:s==="a[href$='/logout']"?{parentElement:{querySelector:()=>profile}}:s==="#program-source-text"?source:null};
+  const now=time.startsWith("Jan/01") ? Date.parse("2025-12-31T18:40:00Z") : Date.parse("2026-12-05T15:24:00Z");
+  class TestDate extends Date {static now(){return now;}}
+  const sessionStorage={getItem:()=>JSON.stringify({at:now,problem:'2276A'}),removeItem(){}};
+  const context={document,sessionStorage,Date:TestDate,location:new URL("https://codeforces.com/problemset/submission/2276/400763529"),URL,console:{info(){}},setTimeout,MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{captured=s;},toast(){},language:x=>x.trim()}};
   vm.runInNewContext(await readFile(new URL("../content/codeforces.js",import.meta.url),"utf8"),context);
   await new Promise(resolve=>setImmediate(resolve));
   return captured;
@@ -115,11 +127,36 @@ test('LeetCode captures the inline result only for the signed-in author',async()
     const source={className:'language-cpp',textContent:'1class Solution {};',cloneNode:()=>({textContent:'class Solution {};',querySelectorAll:()=>[]})};
     const detail={querySelector:s=>s.startsWith('a[')?author:source,querySelectorAll:()=>[{textContent:'submitted at Jan 18, 2026 19:53'}]};
     const result={textContent:'Accepted',querySelector:()=>null,parentElement:detail};
-    const document={title:'Two Sum - LeetCode',documentElement:{},body:{},querySelector:s=>s.includes('submission-result')?result:s.includes('dropdown-content')?{href:'https://leetcode.com/u/owner/'}:s.startsWith('h1 ')&&hasHeading?{href:'https://leetcode.com/problems/two-sum/',textContent:'1. Two Sum'}:null};
-    const context={document,location:new URL('https://leetcode.com/problems/two-sum/submissions/1888947187/'),URL,console:{info(){}},setTimeout,
+    const document={addEventListener(){},title:'Two Sum - LeetCode',documentElement:{},body:{},querySelector:s=>s.includes('submission-result')?result:s.includes('dropdown-content')?{href:'https://leetcode.com/u/owner/'}:s.startsWith('h1 ')&&hasHeading?{href:'https://leetcode.com/problems/two-sum/',textContent:'1. Two Sum'}:null};
+    const now=new Date('Jan 18, 2026 19:53').getTime(); class TestDate extends Date {static now(){return now;}}
+    const sessionStorage={getItem:()=>JSON.stringify({slug:'two-sum',at:now}),removeItem(){}};
+    const context={document,sessionStorage,Date:TestDate,location:new URL('https://leetcode.com/problems/two-sum/submissions/1888947187/'),URL,console:{info(){}},setTimeout,
       MutationObserver:class{observe(){}},codeOrbitUI:{capture:s=>{captured=s},language:x=>x,toast(){}}};
     vm.runInNewContext(await readFile(new URL('../content/leetcode.js',import.meta.url),'utf8'),context);
     if(own){assert.equal(captured.platformProblemId,'two-sum');assert.equal(captured.title,'Two Sum');assert.equal(captured.sourceCode,'class Solution {};');}
     else assert.equal(captured,undefined);
+  }
+});
+
+test('Codeforces captures a new matching form submission but ignores an unrelated problem',async()=>{
+  for (const problemIndex of ['A','B']) {
+    let listener,observe,captured;
+    const now=Date.parse('2026-12-05T15:24:00Z');
+    class TestDate extends Date {static now(){return now;}}
+    const values=new Map();
+    const sessionStorage={setItem:(key,value)=>values.set(key,value),getItem:key=>values.get(key)||null,removeItem:key=>values.delete(key)};
+    const location=new URL('https://codeforces.com/contest/2276/submit');
+    const profile={getAttribute:()=>'/profile/owner'};
+    const problem={href:'https://codeforces.com/contest/2276/problem/A',textContent:'A - Perfect Sandwiches'};
+    const cells=[{textContent:'123'}, {textContent:'Dec/05/2026 20:54 UTC+5.5'}, {}, {textContent:'Java'}];
+    const row={querySelectorAll:()=>cells,querySelector:s=>s.includes('verdict')?{textContent:'Accepted'}:s.includes('profile')?profile:problem};
+    const document={documentElement:{},addEventListener:(type,fn)=>{if(type==='submit')listener=fn},querySelector:s=>s==='tr.highlighted-row'?row:s==="a[href$='/logout']"?{parentElement:{querySelector:()=>profile}}:s==='#program-source-text'?{textContent:'class Main {}'}:null};
+    const context={document,location,sessionStorage,Date:TestDate,URL,setTimeout,console:{info(){}},MutationObserver:class{constructor(fn){observe=fn}observe(){}},codeOrbitUI:{capture:s=>{captured=s},language:x=>x,toast(){}}};
+    vm.runInNewContext(await readFile(new URL('../content/codeforces.js',import.meta.url),'utf8'),context);
+    listener({target:{getAttribute:()=>'/contest/2276/submit',querySelector:()=>({value:problemIndex})}});
+    location.pathname='/contest/2276/submission/123';
+    observe();
+    await new Promise(resolve=>setTimeout(resolve,450));
+    assert.equal(!!captured,problemIndex==='A');
   }
 });

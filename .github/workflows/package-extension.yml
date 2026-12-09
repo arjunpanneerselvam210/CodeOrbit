@@ -1,0 +1,36 @@
+name: Package browser extension
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'chrome-extension/background/**'
+      - 'chrome-extension/content/**'
+      - 'chrome-extension/icons/**'
+      - 'chrome-extension/popup/**'
+      - 'chrome-extension/utils/**'
+      - 'chrome-extension/manifest.json'
+      - 'scripts/package-extension.py'
+      - '.github/workflows/package-extension.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: package-extension-main
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Rebuild and publish extension archive
+        run: |
+          python3 scripts/package-extension.py
+          git add frontend/public/codeorbit-extension.zip
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update downloadable extension archive'
+          git pull --rebase origin main
+          git push origin HEAD:main

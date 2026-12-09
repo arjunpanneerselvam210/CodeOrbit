@@ -18,5 +18,6 @@ public class ProfilePrivacy {
  @Enumerated(EnumType.STRING) @Column(nullable=false) private ProfileAccessService.Visibility learningProgress=ProfileAccessService.Visibility.EVERYONE;
  @Enumerated(EnumType.STRING) @Column(nullable=false) private ProfileAccessService.Visibility topics=ProfileAccessService.Visibility.EVERYONE;
  @Enumerated(EnumType.STRING) @Column(nullable=false) private ProfileAccessService.Visibility githubSolutions=ProfileAccessService.Visibility.EVERYONE;
+ @Column(nullable=false) private boolean showSubmissionHistory=true;
  @Enumerated(EnumType.STRING) @Column(nullable=false) private ProfileAccessService.Visibility followLists=ProfileAccessService.Visibility.EVERYONE;
 }

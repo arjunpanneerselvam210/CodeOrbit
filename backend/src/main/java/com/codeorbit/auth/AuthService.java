@@ -21,12 +21,11 @@ public class AuthService {
     private final TokenService tokens;
     private final PasswordResetRequests resetRequests;
     private final RefreshTokenRepository refreshTokens;
-    private final EmailVerificationService verification;
     private final jakarta.persistence.EntityManager db;
 
     public AuthService(UserRepository users, UserService profiles, ResetRepository resets,
                        BCryptPasswordEncoder encoder, JwtUtil jwt, TokenService tokens, PasswordResetRequests resetRequests,
-                       jakarta.persistence.EntityManager db, RefreshTokenRepository refreshTokens, EmailVerificationService verification) {
+                       jakarta.persistence.EntityManager db, RefreshTokenRepository refreshTokens) {
         this.users = users;
         this.profiles = profiles;
         this.resets = resets;
@@ -36,7 +35,6 @@ public class AuthService {
         this.resetRequests = resetRequests;
         this.db = db;
         this.refreshTokens = refreshTokens;
-        this.verification = verification;
     }
 
     public record Session(String accessToken, String refreshToken, ProfileView user) {}
@@ -44,7 +42,6 @@ public class AuthService {
         if (!data.password().equals(data.confirmPassword()))
             throw new ResponseStatusException(BAD_REQUEST, "confirmPassword: passwords must match");
         var profile=profiles.create(data, encode(data.password()));
-        verification.issue(profile.getUser().getId());
         return session(profile);
     }
 

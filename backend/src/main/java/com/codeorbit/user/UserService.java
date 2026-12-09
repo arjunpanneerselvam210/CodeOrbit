@@ -15,13 +15,11 @@ public class UserService {
     private final ProfileRepository profiles;
     private final jakarta.persistence.EntityManager db;
     private final com.codeorbit.activity.ActivityTimezoneService timezones;
-    private final com.codeorbit.auth.EmailVerificationService verification;
-    public UserService(UserRepository users, ProfileRepository profiles, jakarta.persistence.EntityManager db, com.codeorbit.activity.ActivityTimezoneService timezones, com.codeorbit.auth.EmailVerificationService verification) {
+    public UserService(UserRepository users, ProfileRepository profiles, jakarta.persistence.EntityManager db, com.codeorbit.activity.ActivityTimezoneService timezones) {
         this.users = users;
         this.profiles = profiles;
         this.db = db;
         this.timezones = timezones;
-        this.verification = verification;
     }
     public UserProfile create(Requests.Register data, String passwordHash) {
         User user = new User();
@@ -33,7 +31,6 @@ public class UserService {
         db.persist(reminders);
         var privacy = new com.codeorbit.social.ProfilePrivacy();
         privacy.setUser(user);
-        privacy.setSearchable(false);
         db.persist(privacy);
         UserProfile profile = new UserProfile();
         profile.setUser(user);
@@ -56,9 +53,6 @@ public class UserService {
             user.setEmailVerified(false);
             db.createQuery("update EmailVerificationToken t set t.used=true where t.user.id=:id and t.used=false").setParameter("id",id).executeUpdate();
             db.createQuery("update PasswordResetToken t set t.used=true where t.user.id=:id and t.used=false").setParameter("id",id).executeUpdate();
-            var privacy = db.createQuery("from ProfilePrivacy p where p.user.id=:id", com.codeorbit.social.ProfilePrivacy.class).setParameter("id",id).getSingleResult();
-            privacy.setSearchable(false);
-            verification.issue(id);
         }
         profile.setBio(data.bio());
         profile.setGithubUrl(data.githubUrl());

@@ -6,6 +6,8 @@ import {
   UserRound,
   AtSign,
   ArrowRight,
+  Puzzle,
+  Download,
 } from "lucide-react";
 import { Brand, Field, Submit, notify } from "../components/UI";
 import { useAuth } from "../context/AuthContext";
@@ -99,11 +101,12 @@ export default function AuthPage({ mode }) {
     <main className="auth-scene">
       <div className="auth-orbit orbit-one" />
       <div className="auth-orbit orbit-two" />
-      <div className="auth-content">
+      <div className={`auth-content${mode === "login" ? " auth-content-login" : ""}`}>
         <header className="auth-brand">
           <Brand />
           <p>One profile. Every coding platform.</p>
         </header>
+        <div className={mode === "login" ? "auth-login-layout" : undefined}>
         <section className="auth-card">
           <h1>{title}</h1>
           <p className="subtitle">{subtitle}</p>
@@ -182,6 +185,15 @@ export default function AuthPage({ mode }) {
             )}
           </footer>
         </section>
+        {mode === "login" && <aside className="auth-extension" aria-labelledby="extension-title">
+          <span className="auth-extension-icon"><Puzzle size={22} aria-hidden="true" /></span>
+          <p className="auth-extension-kicker">CODEORBIT EXTENSION</p>
+          <h2 id="extension-title">Take CodeOrbit with you</h2>
+          <p className="subtitle">Save accepted solutions and keep your coding progress connected as you practice.</p>
+          <a className="primary auth-extension-download" href="https://github.com/arjunpanneerselvam210/CodeOrbit/raw/refs/heads/main/frontend/public/codeorbit-extension.zip"><Download size={17} aria-hidden="true" /> Download extension</a>
+          <p className="auth-extension-instructions">Unzip the download, open <strong>chrome://extensions</strong>, enable Developer mode, and select <strong>Load unpacked</strong>.</p>
+        </aside>}
+        </div>
       </div>
     </main>
   );

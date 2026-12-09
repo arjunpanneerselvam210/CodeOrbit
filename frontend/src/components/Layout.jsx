@@ -148,7 +148,7 @@ export function Layout() {
           </div>
         </header>
         <main className="page" key={user.id + pathname}>
-          {user.emailVerified === false && <section className="panel verification-banner" role="status"><p>Verify your email to appear in search and follow other users.</p><button className="secondary" type="button" onClick={async()=>{try{await api.post('/auth/resend-verification');setVerificationMessage('Verification email sent.');}catch(e){setVerificationMessage(errorMessage(e));}}}>Resend verification email</button>{verificationMessage && <p>{verificationMessage}</p>}</section>}
+          {user.emailVerified === false && <section className="panel verification-banner" role="status"><p>Verify your email to appear in search and follow other users.</p><button className="secondary" type="button" onClick={async()=>{try{await api.post('/auth/resend-verification');setVerificationMessage('Verification email sent.');}catch(e){setVerificationMessage(errorMessage(e));}}}>Send verification email</button>{verificationMessage && <p>{verificationMessage}</p>}</section>}
           <Outlet />
         </main>
       </div>

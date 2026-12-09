@@ -17,6 +17,7 @@ async function refresh() {
     if (!data.loggedIn) {show(loginView);return;}
     setText("username",data.user.fullName);setText("avatar",data.user.fullName.trim().charAt(0).toUpperCase());
     byId("ask").checked=data.askBeforePushing!==false;
+    byId("sync-state").dataset.state=data.github?.connected?"connected":"disconnected";
     setText("sync-state",data.github?.connected?(data.github.autoSync?"Enabled":"Auto sync off"):"Not connected");
     setText("sync-result",data.lastResult?.text || "No syncs yet.");
     byId("conflict-actions").hidden=data.lastResult?.kind!=="conflict";

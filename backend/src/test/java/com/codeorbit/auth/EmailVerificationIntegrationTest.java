@@ -22,10 +22,12 @@ class EmailVerificationIntegrationTest {
   var body=Map.of("username","verify_user","fullName","Verify User","email","verify@example.test","password","test-password","confirmPassword","test-password");
   var result=mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(body))).andExpect(status().isCreated()).andExpect(jsonPath("$.user.emailVerified").value(false)).andReturn();
   String access=json.readTree(result.getResponse().getContentAsByteArray()).path("accessToken").asText();
+  verify(sender,never()).send(anyString(),anyString());
+  mvc.perform(post("/api/auth/resend-verification").header("Authorization","Bearer "+access)).andExpect(status().isNoContent());
   var link=ArgumentCaptor.forClass(String.class);verify(sender).send(eq("verify@example.test"),link.capture());
   String token=link.getValue().split("token=")[1];assertThat(token).matches("[A-Za-z0-9_-]{43}");
   var privacy=Map.of("accountType","PUBLIC","searchable",true,"location","ONLY_ME","socialLinks","EVERYONE","platformStats","EVERYONE","heatmap","EVERYONE","learningProgress","EVERYONE","topics","EVERYONE","githubSolutions","EVERYONE","followLists","EVERYONE");
-  mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+access).contentType("application/json").content(json.writeValueAsBytes(privacy))).andExpect(status().isForbidden());
+  mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+access).contentType("application/json").content(json.writeValueAsBytes(privacy))).andExpect(status().isOk());
   byte[] request=json.writeValueAsBytes(Map.of("token",token));
   mvc.perform(post("/api/auth/verify-email").contentType("application/json").content(request)).andExpect(status().isNoContent());
   mvc.perform(post("/api/auth/verify-email").contentType("application/json").content(request)).andExpect(status().isBadRequest());
@@ -39,6 +41,7 @@ class EmailVerificationIntegrationTest {
   var result=mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(applicant))).andExpect(status().isCreated()).andReturn();
   String access=json.readTree(result.getResponse().getContentAsByteArray()).path("accessToken").asText();
   mvc.perform(post("/api/users/verify_target/follow").header("Authorization","Bearer "+access)).andExpect(status().isForbidden());
+  mvc.perform(post("/api/auth/resend-verification").header("Authorization","Bearer "+access)).andExpect(status().isNoContent());
   var link=ArgumentCaptor.forClass(String.class);verify(sender).send(eq("follower@example.test"),link.capture());
   String token=link.getValue().split("token=")[1];
   db.update("update email_verification_tokens set expires_at=? where token_hash=?",java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(10)),JwtUtil.hash(token));

@@ -9,6 +9,15 @@
     code: "#program-source-text" // Source shown on the submission detail page.
   };
   let queued=false, lastUrl="", reading=false;
+  const pendingKey='codeorbit-codeforces-pending-submit';
+  document.addEventListener('submit', event => {
+    const form=event.target;
+    const action=new URL(form?.getAttribute?.('action') || location.href,location.href);
+    if (action.origin!==location.origin || !/\/(?:contest|gym|problemset)\/.*submit\/?$/i.test(action.pathname)) return;
+    const contest=(action.pathname.match(/\/(?:contest|gym)\/(\d+)\//) || location.pathname.match(/\/(?:contest|gym)\/(\d+)\//))?.[1];
+    const index=form.querySelector?.('[name="submittedProblemIndex"]')?.value;
+    sessionStorage.setItem(pendingKey,JSON.stringify({at:Date.now(),problem:contest&&index?contest+index:null}));
+  },true);
   function submissionTime(cell) {
     const text=cell?.textContent?.replace(/\s+/g,' ').trim() || '';
     const match=text.match(/^([A-Za-z]{3})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*UTC([+-]\d+(?:\.\d+)?)$/i);
@@ -87,6 +96,12 @@
     reading=false;
     if (location.href!==pageUrl) return;
     if (!submittedAt) { lastUrl=pageUrl; codeOrbitUI.toast('Could not verify the submission time from recent Codeforces history. The submission was not pushed.'); return; }
+    let pending;
+    try { pending=JSON.parse(sessionStorage.getItem(pendingKey)); } catch { return; }
+    const problemId=(problemPath[1] || problemPath[3])+(problemPath[2] || problemPath[4]);
+    if (!pending || (pending.problem && pending.problem.toLowerCase()!==problemId.toLowerCase()) ||
+        Date.now()<pending.at || Date.now()-pending.at>20*60*1000 || new Date(submittedAt).getTime()<pending.at-2*60*1000) return;
+    sessionStorage.removeItem(pendingKey);
     lastUrl=pageUrl;
     const lines=source.querySelectorAll?.("ol.linenums > li");
     const sourceCode=lines?.length ? Array.from(lines, line=>line.textContent).join("\n") : source.textContent;

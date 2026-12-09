@@ -7,6 +7,8 @@
 3. Open the CodeOrbit popup and sign in. Follow the prompts after accepted submissions; GitHub credentials stay on the backend.
 4. After changing the extension files, reload the extension on `chrome://extensions` and reload the platform page.
 
+The website download points to the ZIP in the GitHub repository's `main` branch. When extension files change on `main`, the **Package browser extension** GitHub Actions workflow rebuilds and commits the archive. GitHub Actions must have permission to write to the repository, and branch rules must permit the workflow to push. Run `python3 scripts/package-extension.py` before committing to build it locally. Allow time for the workflow to finish before downloading an update. Chrome does not automatically update unpacked extensions: users must download and extract the new ZIP and reload the extension themselves.
+
 ## Production URLs
 
 `utils/api.js` defines `BACKEND_URL` and `DASHBOARD_URL`; `content/common.js` also contains a GitHub settings link. Before deploying, change them to the HTTPS production origins, update `manifest.json` host permissions for the exact backend origin, and set the corresponding `EXTENSION_ORIGIN` and `FRONTEND_URL` on the server. Rebuild/reload and test the extension; do not include GitHub tokens in it. The development configuration points to localhost and the extension is not published.

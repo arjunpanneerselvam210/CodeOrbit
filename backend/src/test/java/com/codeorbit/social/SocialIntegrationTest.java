@@ -12,7 +12,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest @AutoConfigureMockMvc
 class SocialIntegrationTest {
  @Autowired MockMvc mvc;@Autowired ObjectMapper json;@Autowired com.codeorbit.user.UserRepository users;@Autowired org.springframework.jdbc.core.JdbcTemplate db;
- private String register(String name) throws Exception {var f=Map.of("username",name,"fullName",name,"email",name+"@example.test","password","test-password","confirmPassword","test-password");var result=json.readTree(mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(f))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("accessToken").asText();var user=users.findByEmail(name+"@example.test").orElseThrow();user.setEmailVerified(true);users.saveAndFlush(user);db.update("update profile_privacy set searchable=true where user_id=?",user.getId());return result;}
+ private String register(String name) throws Exception {var f=Map.of("username",name,"fullName",name,"email",name+"@example.test","password","test-password","confirmPassword","test-password");var result=json.readTree(mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(f))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("accessToken").asText();var user=users.findByEmail(name+"@example.test").orElseThrow();user.setEmailVerified(true);users.saveAndFlush(user);return result;}
+ @Test void submissionHistoryDefaultsToFollowersAndCanBeDisabled() throws Exception {
+  String owner=register("history_owner"), follower=register("history_follower"), stranger=register("history_stranger");
+  mvc.perform(get("/api/users/me/privacy").header("Authorization","Bearer "+owner)).andExpect(jsonPath("$.searchable").value(true)).andExpect(jsonPath("$.showSubmissionHistory").value(true));
+  mvc.perform(get("/api/users/history_owner/profile").header("Authorization","Bearer "+stranger)).andExpect(jsonPath("$.submissionHistory").doesNotExist());
+  mvc.perform(post("/api/users/history_owner/follow").header("Authorization","Bearer "+follower)).andExpect(status().isOk());
+  mvc.perform(get("/api/users/history_owner/profile").header("Authorization","Bearer "+follower)).andExpect(jsonPath("$.submissionHistory").isArray());
+  mvc.perform(get("/api/users/history_owner/profile").param("preview","true").header("Authorization","Bearer "+owner)).andExpect(jsonPath("$.submissionHistory").doesNotExist());
+  var settings=json.readValue(mvc.perform(get("/api/users/me/privacy").header("Authorization","Bearer "+owner)).andReturn().getResponse().getContentAsString(),Map.class);
+  settings.put("showSubmissionHistory",false);
+  mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+owner).contentType("application/json").content(json.writeValueAsBytes(settings))).andExpect(status().isOk());
+  mvc.perform(get("/api/users/history_owner/profile").header("Authorization","Bearer "+follower)).andExpect(jsonPath("$.submissionHistory").doesNotExist()).andExpect(jsonPath("$.githubSolutions").doesNotExist());
+ }
  @Test void everySectionCanBeHiddenFromAStranger() throws Exception {
   String owner=register("privacy_owner"),stranger=register("privacy_viewer");
   var sections=List.of("location","socialLinks","platformStats","heatmap","learningProgress","topics","githubSolutions","followLists");
@@ -46,6 +58,9 @@ class SocialIntegrationTest {
   mvc.perform(get("/api/users/search").param("q","ALICE_").header("Authorization","Bearer "+bob)).andExpect(status().isOk()).andExpect(jsonPath("$[0].username").value("alice_social"));
   mvc.perform(get("/api/users/alice_social/profile").param("preview","true").header("Authorization","Bearer "+alice)).andExpect(jsonPath("$.stats").doesNotExist());
   mvc.perform(get("/api/users/alice_social/profile").param("preview","true").header("Authorization","Bearer "+bob)).andExpect(status().isForbidden());
+  mvc.perform(get("/api/users/alice_social/heatmap").param("year","2026").param("preview","true").header("Authorization","Bearer "+alice)).andExpect(status().isForbidden());
+  mvc.perform(get("/api/users/alice_social/learning-progress").param("preview","true").header("Authorization","Bearer "+alice)).andExpect(status().isForbidden());
+  mvc.perform(get("/api/users/alice_social/heatmap").param("year","2026").param("preview","true").header("Authorization","Bearer "+bob)).andExpect(status().isForbidden());
   mvc.perform(delete("/api/users/me/followers/bob_social").header("Authorization","Bearer "+alice)).andExpect(status().isOk());
   mvc.perform(get("/api/users/alice_social/profile").header("Authorization","Bearer "+bob)).andExpect(jsonPath("$.relationship").value("NONE"));
   mvc.perform(post("/api/users/alice_social/follow").header("Authorization","Bearer "+bob)).andExpect(jsonPath("$.relationship").value("PENDING"));

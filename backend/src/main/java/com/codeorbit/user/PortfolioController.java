@@ -64,9 +64,10 @@ public class PortfolioController {
         if(p.isShowSolutions()) result.put("solutions",publicSolutions(id));
         return result;
     }
-    public List<Map<String,String>> publicSolutions(long user) {
+    public List<Map<String,String>> publicSolutions(long user) { return publicSolutions(user, 30); }
+    private List<Map<String,String>> publicSolutions(long user, int limit) {
         var rows=db.createQuery("select g from GithubSyncRecord g join fetch g.repository r join fetch g.submission s join fetch s.problem where s.user.id=:user and g.syncStatus=:status order by g.syncedAt desc",GithubSyncRecord.class)
-            .setParameter("user",user).setParameter("status",GithubSyncRecord.Status.SYNCED).setMaxResults(30).getResultList();
+            .setParameter("user",user).setParameter("status",GithubSyncRecord.Status.SYNCED).setMaxResults(200).getResultList();
         Map<String,Boolean> checked=new HashMap<>();List<Map<String,String>> result=new ArrayList<>();
         for(var row:rows) {
             var repo=row.getRepository();String owner=repo.getOwnerLogin(),name=repo.getRepositoryName();
@@ -76,9 +77,12 @@ public class PortfolioController {
             boolean isPublic=checked.computeIfAbsent(url,ignored->isPublicRepository(owner,name,url));
             String commit=row.getCommitUrl();
             if(isPublic && commit!=null && commit.matches(java.util.regex.Pattern.quote(url)+"/commit/[a-fA-F0-9]{7,64}"))
-                result.add(Map.of("title",row.getSubmission().getProblem().getTitle(),"platform",row.getSubmission().getPlatform().name(),"repositoryUrl",url,"commitUrl",commit));
+                result.add(Map.of("title",row.getSubmission().getProblem().getTitle(),"platform",row.getSubmission().getPlatform().name(),"repositoryUrl",url,"commitUrl",commit,"syncedAt",row.getSyncedAt()==null?"":row.getSyncedAt().toString(),"language",Objects.toString(row.getSubmission().getLanguage(), "Unknown")));
         }
-        return result;
+        return result.stream().limit(limit).toList();
+    }
+    public List<Map<String,String>> publicSubmissionHistory(long user) {
+        return publicSolutions(user, 20);
     }
     private boolean isPublicRepository(String owner,String name,String expectedUrl) {
         try {

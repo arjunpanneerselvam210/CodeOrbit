@@ -2,24 +2,25 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CodeOrbit</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-<header><span class="orbit" aria-hidden="true">◉</span><strong>CodeOrbit</strong><button id="settings-toggle" class="icon" aria-label="Settings">⚙</button></header>
+<header class="header"><div class="brand"><img src="../icons/icon48.png" alt=""><div><strong>CodeOrbit</strong><span>YOUR CODING COMPANION</span></div></div><button id="settings-toggle" class="icon" type="button" aria-label="Settings" title="Settings">⚙</button></header>
 <main>
-  <div id="loading" role="status">Loading…</div>
-  <section id="login" hidden><h1>Welcome back</h1><p>Sign in to your CodeOrbit account.</p>
-    <form id="login-form"><label>Email address<input name="email" type="email" autocomplete="email" required></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-      <p id="login-error" class="error" role="alert" hidden></p><button class="primary" id="login-button">Sign in</button></form>
+  <div id="loading" class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Getting things ready…</div>
+  <section id="login" class="view" hidden><div class="eyebrow">YOUR CODING JOURNEY, CONNECTED</div><h1>Welcome back <span aria-hidden="true">✦</span></h1><p class="intro">Sign in to save your accepted solutions and keep your progress in orbit.</p>
+    <form id="login-form"><label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label>
+      <p id="login-error" class="notice error" role="alert" hidden></p><button class="primary full" id="login-button">Sign in <span aria-hidden="true">→</span></button></form>
+    <p class="login-foot">New here? <a href="https://codeorbit-app.onrender.com/register" target="_blank" rel="noopener noreferrer">Create an account ↗</a></p>
   </section>
-  <section id="connected" hidden><div class="account"><div class="avatar" id="avatar"></div><div><strong id="username"></strong><p class="success">Connected</p></div><button id="dashboard" class="primary">Dashboard →</button></div>
-    <div id="status-error" class="notice" role="status" hidden></div>
-    <h2>Current activity</h2><div class="card"><div id="activity"><p>No submission captured yet.</p></div></div>
-    <h2>GitHub Sync</h2><div class="card"><div class="card-title">GitHub <span id="sync-state" class="badge"></span></div><p id="sync-result">No syncs yet.</p><div id="conflict-actions" class="conflict-actions" hidden>
+  <section id="connected" class="view" hidden><div class="account"><div class="avatar" id="avatar"></div><div class="account-info"><span class="account-label">SIGNED IN AS</span><strong id="username"></strong><span class="connected-label"><span class="status-dot"></span> Connected</span></div><button id="dashboard" class="icon account-arrow" type="button" aria-label="Open dashboard" title="Open dashboard">↗</button></div>
+    <div id="status-error" class="notice error" role="status" hidden></div>
+    <div class="section-heading"><h2>Latest activity</h2><span class="section-mark">✦</span></div><div class="card activity-card"><span class="card-icon" aria-hidden="true">⌘</span><div id="activity"><p>No submission captured yet.</p></div></div>
+    <div class="section-heading"><h2>GitHub sync</h2></div><div class="card sync-card"><div class="card-title"><span class="sync-title"><span class="sync-icon" aria-hidden="true">↗</span> Repository sync</span><span id="sync-state" class="badge"></span></div><p id="sync-result">No syncs yet.</p><div id="conflict-actions" class="conflict-actions" hidden>
       <button data-action="KEEP_BOTH">Keep both</button><button data-action="REPLACE">Replace old</button><button data-action="SKIP">Skip</button></div></div>
-    <h2>Quick actions</h2><div class="actions"><button id="view-dashboard">View dashboard</button><button id="sync-now">Sync now</button><button id="open-settings">Settings</button></div>
+    <div class="section-heading"><h2>Quick actions</h2></div><div class="actions"><button id="view-dashboard"><span aria-hidden="true">▦</span>Dashboard</button><button id="sync-now"><span aria-hidden="true">↻</span>Sync now</button><button id="open-settings"><span aria-hidden="true">⚙</span>Settings</button></div>
   </section>
-  <section id="settings" hidden><h1>Settings</h1><label class="switch"><span>Ask before pushing</span><input id="ask" type="checkbox" checked></label>
-    <p>Turn this off to send accepted submissions automatically.</p><button id="logout" class="secondary">Log out</button>
-    <button id="back" class="link">Back</button></section>
+  <section id="settings" class="view" hidden><div class="eyebrow">PERSONALIZE YOUR WORKFLOW</div><h1>Settings</h1><p class="intro">Choose how your accepted submissions are synced.</p><div class="card settings-card"><label class="switch"><span><strong>Ask before pushing</strong><small>Review each solution before GitHub sync.</small></span><input id="ask" type="checkbox" checked></label></div>
+    <p class="settings-hint">When off, accepted submissions are sent automatically.</p><button id="logout" class="secondary full">Sign out</button>
+    <button id="back" class="link">← Back to overview</button></section>
 </main>
 <script type="module" src="popup.js"></script>
 </body></html>

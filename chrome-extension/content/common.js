@@ -8,16 +8,19 @@
     root=host.attachShadow({mode:"closed"});
     const style=document.createElement("style");
     style.textContent=`
-      :host{all:initial;font:14px system-ui,sans-serif;color:#f5f4ff}
-      .shade{position:fixed;inset:0;z-index:2147483646;background:#08091bb8;display:grid;place-items:center}
-      .box,.toast{box-sizing:border-box;color:#f5f4ff;background:#171a30;border:1px solid #49436d;border-radius:14px;box-shadow:0 14px 50px #0008;padding:22px;width:min(420px,calc(100vw - 32px));font:14px/1.5 system-ui,sans-serif}
-      h2{font-size:19px;margin:0 0 8px}p{margin:8px 0;color:#c8c9df;overflow-wrap:anywhere}
-      textarea{box-sizing:border-box;width:100%;min-height:90px;padding:10px;border-radius:8px;border:1px solid #474866;background:#101326;color:white;font:inherit;resize:vertical}
-      button{cursor:pointer;border:1px solid #6258af;color:white;background:#423a7c;border-radius:8px;padding:9px 13px;font:inherit}
-      button.primary{background:#654be6;border-color:#654be6}button:hover{filter:brightness(1.15)}
-      .buttons{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:15px}
-      .toast{position:fixed;z-index:2147483647;right:16px;bottom:16px}.toast a{color:#c4b8ff}
-      label{display:block;margin-top:12px} .toast button{margin:8px 8px 0 0}
+      :host{all:initial;font:14px system-ui,-apple-system,sans-serif;color:#f7f4ff}
+      *,*::before,*::after{box-sizing:border-box}
+      .shade{position:fixed;inset:0;z-index:2147483646;background:#080513c9;backdrop-filter:blur(5px);display:grid;place-items:center;padding:16px}
+      .box,.toast{color:#f7f4ff;background:radial-gradient(ellipse at 95% 0,#321446 0,transparent 52%),#151122;border:1px solid #433451;border-radius:18px;box-shadow:0 24px 70px #000a;width:min(430px,calc(100vw - 32px));font:14px/1.5 system-ui,-apple-system,sans-serif}
+      .box{padding:24px}.brand{display:flex;align-items:center;gap:9px;margin:0 0 20px;color:#e9def7;font-size:12px;font-weight:750;letter-spacing:.01em}.brand-mark{display:grid;place-items:center;width:27px;height:27px;border-radius:9px;background:linear-gradient(135deg,#bd3eff,#7400b8);font-size:15px;color:white;box-shadow:0 4px 14px #9b19ed55}
+      h2{font-size:21px;line-height:1.25;letter-spacing:-.025em;margin:0 0 8px;color:#fff}p{margin:0;color:#beb4ca;overflow-wrap:anywhere}.box>p{line-height:1.55}
+      textarea{display:block;width:100%;min-height:100px;margin-top:7px;padding:11px 12px;border-radius:10px;border:1px solid #493b5b;background:#0d0a18;color:#fff;font:inherit;resize:vertical}
+      button{cursor:pointer;border:1px solid #493a5b;color:#eee7f7;background:#241a32;border-radius:10px;padding:10px 14px;font:600 13px system-ui,sans-serif}
+      button.primary{background:linear-gradient(110deg,#a300ef,#7100bc);border-color:transparent;color:#fff;box-shadow:0 5px 18px #8b00ca44}button:hover:not(:disabled){filter:brightness(1.16)}button:disabled{opacity:.55;cursor:wait}button:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid #c48aff;outline-offset:3px}
+      .buttons{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}.buttons button{min-width:95px}
+      .toast{position:fixed;z-index:2147483647;right:16px;bottom:16px;padding:17px 18px;width:min(360px,calc(100vw - 32px));border-left:3px solid #ae63f0}.toast.error{border-left-color:#ff7898}.toast .brand{margin-bottom:10px}.toast .brand-mark{width:24px;height:24px;font-size:13px}.toast p{color:#eee7f5;font-size:13px}.toast a{display:inline-block;color:#d49dff;margin-top:10px;font-size:13px;font-weight:600;text-decoration:none}.toast a:hover{text-decoration:underline}
+      label{display:block;margin-top:17px;color:#ded3e9;font-weight:600;font-size:12px} .toast button{margin:12px 8px 0 0}
+      @media(max-width:480px){.box{padding:20px}.buttons button{flex:1}}
     `;
     root.append(style);(document.body || document.documentElement).append(host);
     return root;
@@ -28,9 +31,14 @@
       return result;
     });
   }
-  function toast(text,{url,retry,expected}={}) {
+  function brand() {
+    const header=document.createElement("div");header.className="brand";
+    const mark=document.createElement("span");mark.className="brand-mark";mark.setAttribute("aria-hidden","true");mark.textContent="✦";
+    const name=document.createElement("span");name.textContent="CodeOrbit";header.append(mark,name);return header;
+  }
+  function toast(text,{url,retry,expected,error=false}={}) {
     const r=container();r.querySelector(".toast")?.remove();
-    const box=document.createElement("div");box.className="toast";box.setAttribute("role","status");
+    const box=document.createElement("div");box.className=retry||error?"toast error":"toast";box.setAttribute("role",retry||error?"alert":"status");box.append(brand());
     const p=document.createElement("p");p.textContent=text;box.append(p);
     if (url && /^https:\/\/github\.com\//.test(url)) {
       const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="View commit";box.append(a);
@@ -51,6 +59,7 @@
     return new Promise(resolve=>{
       const shade=document.createElement("div");shade.className="shade";
       const box=document.createElement("section");box.className="box";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");
+      box.append(brand());
       const h=document.createElement("h2");h.textContent=title;
       const p=document.createElement("p");p.textContent=description;box.append(h,p);
       let textarea;
@@ -76,7 +85,7 @@
       submission=claim.submission;
       let push=true;
       if (claim.ask) {
-        const choice=await dialog("Accepted! Push to CodeOrbit?",submission.title+" · "+submission.language,
+        const choice=await dialog("Ready to sync?",submission.title+" · "+submission.language+" — save this accepted solution to GitHub?",
           [{label:"Skip GitHub",value:"skip"},{label:"Push",value:"push",primary:true}],true);
         submission={...submission,approachNote:choice.note || null};
         push=choice.value==="push";
@@ -92,7 +101,7 @@
       toast(push?result.text:"Submission saved. GitHub push skipped.",{url:result.url,retry:result.kind==="error",expected:submission});
     } catch(e) {
       if (claim?.key) await message("RELEASE",{key:claim.key}).catch(()=>{});
-      toast(e.message,{retry:!!claim?.submission,expected:claim?.submission});
+      toast(e.message,{error:true,retry:!!claim?.submission,expected:claim?.submission});
     }
   }
   async function captureWithPastedSource(submission) {

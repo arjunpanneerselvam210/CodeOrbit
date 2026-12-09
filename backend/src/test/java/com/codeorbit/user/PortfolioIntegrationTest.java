@@ -61,5 +61,22 @@ class PortfolioIntegrationTest {
   upstream.expect(requestTo("https://api.github.com/repos/example/repo")).andRespond(withSuccess("{\"private\":false,\"html_url\":\"https://github.com/example/repo\"}",MediaType.APPLICATION_JSON));
   String body=mvc.perform(get("/api/users/portfoliolinks/profile")).andExpect(jsonPath("$.githubSolutions.length()").value(1)).andReturn().getResponse().getContentAsString();
   assertThat(body).contains("https://github.com/example/repo/commit/abcdef0123456789").doesNotContain("secret source");upstream.verify();
+  var friendFields=Map.of("fullName","Commit Follower","username","commit_follower","email","commit-follower@example.test","password","test-password","confirmPassword","test-password");
+  var friend=json.readTree(mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(friendFields))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray());
+  db.update("update users set email_verified=true where email=?","commit-follower@example.test");
+  String friendToken=friend.path("accessToken").asText();
+  mvc.perform(post("/api/users/portfoliolinks/follow").header("Authorization","Bearer "+friendToken)).andExpect(status().isOk());
+  var privacy=new java.util.HashMap<String,Object>(visible);privacy.put("githubSolutions","ONLY_ME");
+  mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(privacy))).andExpect(status().isOk());
+  upstream.reset();
+  upstream.expect(requestTo("https://api.github.com/repos/example/repo")).andRespond(withSuccess("{\"private\":true,\"html_url\":\"https://github.com/example/repo\"}",MediaType.APPLICATION_JSON));
+  mvc.perform(get("/api/users/portfoliolinks/profile").header("Authorization","Bearer "+friendToken)).andExpect(jsonPath("$.submissionHistory.length()").value(0));upstream.verify();
+  upstream.reset();
+  upstream.expect(requestTo("https://api.github.com/repos/example/repo")).andRespond(withSuccess("{\"private\":false,\"html_url\":\"https://github.com/example/repo\"}",MediaType.APPLICATION_JSON));
+  String friendBody=mvc.perform(get("/api/users/portfoliolinks/profile").header("Authorization","Bearer "+friendToken)).andExpect(jsonPath("$.submissionHistory[0].title").value("Example")).andExpect(jsonPath("$.submissionHistory[0].commitUrl").value("https://github.com/example/repo/commit/abcdef0123456789")).andReturn().getResponse().getContentAsString();
+  assertThat(friendBody).doesNotContain("secret source");upstream.verify();
+  privacy.put("showSubmissionHistory",false);
+  mvc.perform(put("/api/users/me/privacy").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(privacy))).andExpect(status().isOk());
+  mvc.perform(get("/api/users/portfoliolinks/profile").header("Authorization","Bearer "+friendToken)).andExpect(jsonPath("$.submissionHistory").doesNotExist());
  }
 }
