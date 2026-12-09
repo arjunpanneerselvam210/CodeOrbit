@@ -119,7 +119,7 @@ class PlatformIntegrationTest {
             allowSync(id);
             reply(HISTORY, """
                     {"status":"OK","result":[{"id":246,"verdict":"OK","programmingLanguage":"Java",
-                    "creationTimeSeconds":1700000000,"problem":{"contestId":4,"index":"A","name":"Watermelon","tags":["dp"]}},
+                    "creationTimeSeconds":1700000000,"problem":{"contestId":918273,"index":"A","name":"CI Topic Test","tags":["dp"]}},
                     {"id":247,"verdict":"TESTING"}]}
                     """);
             send(post(path), owner).andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(1-i))
