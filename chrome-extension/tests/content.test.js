@@ -160,3 +160,32 @@ test('Codeforces captures a new matching form submission but ignores an unrelate
     assert.equal(!!captured,problemIndex==='A');
   }
 });
+
+test('Codeforces status page captures the new accepted submission, not an older one', async () => {
+  for (const currentVerdict of ['Accepted', 'In queue']) {
+    const now=Date.parse('2026-12-05T15:24:30Z');
+    class TestDate extends Date { static now(){return now;} }
+    let listener, observe, captured, fetched=0;
+    const values=new Map();
+    const sessionStorage={setItem:(key,value)=>values.set(key,value),getItem:key=>values.get(key)||null,removeItem:key=>values.delete(key)};
+    const location=new URL('https://codeforces.com/problemset/submit');
+    const profile={getAttribute:()=>'/profile/owner'};
+    const problem={href:'https://codeforces.com/problemset/problem/1/A',textContent:'1A - Theatre Square',getAttribute:()=>null};
+    const row=(id,verdict)=>({getAttribute:()=>id,querySelectorAll:()=>[{}, {textContent:'Dec/05/2026 20:54 UTC+5.5'}, {}, {}, {textContent:'Python 3'}],
+      querySelector:s=>s.includes('profile')?profile:s.includes('problem/')?problem:s.includes('verdict')?{textContent:verdict}:s.includes('submission/')?{href:'https://codeforces.com/problemset/submission/1/'+id}:null});
+    const document={documentElement:{},addEventListener:(_,fn)=>listener=fn,
+      querySelector:s=>s==="a[href$='/logout']"?{parentElement:{querySelector:()=>profile}}:null,
+      querySelectorAll:()=>[row('123',currentVerdict),row('122','Accepted')]};
+    const source={textContent:'print(1)',querySelectorAll:()=>[]};
+    const context={document,location,sessionStorage,Date:TestDate,URL,setTimeout,console:{info(){}},
+      fetch:async url=>{fetched++;return {ok:true,url,text:async()=>''}},DOMParser:class{parseFromString(){return {querySelector:()=>source}}},
+      MutationObserver:class{constructor(fn){observe=fn}observe(){}},codeOrbitUI:{capture:value=>{captured=value},language:x=>x,toast(){}}};
+    vm.runInNewContext(await readFile(new URL('../content/codeforces.js',import.meta.url),'utf8'),context);
+    listener({target:{getAttribute:()=>'/problemset/submit',querySelector:selector=>selector.includes('submittedProblemCode')?{value:'1A'}:null}});
+    location.pathname='/problemset/status'; observe();
+    await new Promise(resolve=>setTimeout(resolve,450));
+    assert.equal(fetched,currentVerdict==='Accepted'?1:0);
+    assert.equal(captured?.externalSubmissionId,currentVerdict==='Accepted'?'123':undefined);
+    if (captured) assert.equal(captured.sourceCode,'print(1)');
+  }
+});

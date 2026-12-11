@@ -25,11 +25,19 @@
     root.append(style);(document.body || document.documentElement).append(host);
     return root;
   }
-  function message(type,fields={}) {
-    return chrome.runtime.sendMessage({type,...fields}).then(result=>{
-      if (!result?.ok) throw new Error(result?.error || "CodeOrbit could not respond.");
-      return result;
-    });
+  async function message(type,fields={}) {
+    let result;
+    try {
+      if (typeof chrome?.runtime?.sendMessage !== 'function') throw new Error('Extension context invalidated');
+      result=await chrome.runtime.sendMessage({type,...fields});
+    } catch (error) {
+      if (!chrome?.runtime?.id || /extension context invalidated|receiving end does not exist/i.test(error?.message || '')) {
+        throw new Error('CodeOrbit was reloaded or disconnected. Refresh this problem page, then submit your solution again.');
+      }
+      throw error;
+    }
+    if (!result?.ok) throw new Error(result?.error || "CodeOrbit could not respond.");
+    return result;
   }
   function brand() {
     const header=document.createElement("div");header.className="brand";
