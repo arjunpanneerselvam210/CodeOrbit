@@ -8,17 +8,7 @@
     language: ".submission-info .programming-language", // Submitted language.
     code: "#program-source-text" // Source shown on the submission detail page.
   };
-  let queued=false, lastUrl="", reading=false, statusErrorFor="";
-  const pendingKey='codeorbit-codeforces-pending-submit';
-  document.addEventListener('submit', event => {
-    const form=event.target;
-    const action=new URL(form?.getAttribute?.('action') || location.href,location.href);
-    if (action.origin!==location.origin || !/\/(?:contest|gym|problemset)\/.*submit\/?$/i.test(action.pathname)) return;
-    const contest=(action.pathname.match(/\/(?:contest|gym)\/(\d+)\//) || location.pathname.match(/\/(?:contest|gym)\/(\d+)\//))?.[1];
-    const index=form.querySelector?.('[name="submittedProblemIndex"]')?.value || form.querySelector?.('[name="submittedProblemCode"]')?.value;
-    const problem=contest&&index ? contest+index : (/^\d+[a-z][a-z0-9]*$/i.test(index || '') ? index : null);
-    sessionStorage.setItem(pendingKey,JSON.stringify({at:Date.now(),problem}));
-  },true);
+  let queued=false, lastUrl="", reading=false;
   function submissionTime(cell) {
     const text=cell?.textContent?.replace(/\s+/g,' ').trim() || '';
     const match=text.match(/^([A-Za-z]{3})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*UTC([+-]\d+(?:\.\d+)?)$/i);
@@ -72,59 +62,7 @@
       return undefined;
     } catch { return undefined; }
   }
-  async function scanStatus() {
-    if (reading || !/\/(?:status|my)\/?$/.test(location.pathname)) return;
-    let pending;
-    try { pending=JSON.parse(sessionStorage.getItem(pendingKey)); } catch { return; }
-    if (!pending?.problem || Date.now()<pending.at || Date.now()-pending.at>20*60*1000) return;
-    const login=document.querySelector("a[href$='/logout']")?.parentElement?.querySelector("a[href^='/profile/']") || document.querySelector(SELECTORS.login);
-    const owner=login?.getAttribute('href')?.match(/^\/profile\/([^/]+)\/?$/i)?.[1];
-    if (!owner) return;
-    for (const row of document.querySelectorAll('tr[data-submission-id]')) {
-      const cells=row.querySelectorAll('td');
-      const author=row.querySelector("a[href^='/profile/']")?.getAttribute('href')?.match(/^\/profile\/([^/]+)\/?$/i)?.[1];
-      const problem=row.querySelector("a[href*='/problem/']");
-      const path=problem && new URL(problem.href,location.href).pathname.match(/\/(?:contest|gym|problemset)\/(?:problem\/(\d+)\/([A-Za-z0-9]+)|(\d+)\/problem\/([A-Za-z0-9]+))/);
-      const id=path && (path[1] || path[3])+(path[2] || path[4]);
-      const submittedAt=submissionTime(cells[1]);
-      const verdict=row.querySelector('.verdict-accepted, .submissionVerdictWrapper');
-      const sourceLink=row.querySelector("a[href*='/submission/']");
-      const submissionId=row.getAttribute('data-submission-id');
-      if (!id || id.toLowerCase()!==pending.problem.toLowerCase() || author?.toLowerCase()!==owner.toLowerCase() ||
-          !submittedAt || new Date(submittedAt).getTime()<pending.at-60*1000) continue;
-      // The newest matching row may still be judging or may have failed.
-      // Never fall through to an older accepted submission in that case.
-      if (!/^accepted$/i.test(verdict?.textContent.trim() || '') || !sourceLink || !submissionId) return;
-      const sourceUrl=new URL(sourceLink.href,location.href);
-      if (sourceUrl.origin!==location.origin) return;
-      reading=true;
-      try {
-        const response=await fetch(sourceUrl.href,{credentials:'same-origin'});
-        if (!response.ok || new URL(response.url).origin!==location.origin) throw new Error('Submission unavailable');
-        const doc=new DOMParser().parseFromString(await response.text(),'text/html');
-        const source=doc.querySelector(SELECTORS.code);
-        if (!source?.textContent?.trim()) {
-          throw new Error('Submission source unavailable');
-        }
-        const lines=source.querySelectorAll('ol.linenums > li');
-        const sourceCode=lines.length ? Array.from(lines,line=>line.textContent).join('\n') : source.textContent;
-        const title=(problem.getAttribute('title') || problem.textContent).trim().replace(/^[A-Za-z0-9]+\s*[-.]\s*/, '');
-        const language=cells[4]?.textContent?.trim();
-        if (!title || !language || sessionStorage.getItem(pendingKey)!==JSON.stringify(pending)) return;
-        sessionStorage.removeItem(pendingKey);
-        codeOrbitUI.capture({platform:'CODEFORCES',platformProblemId:id,title,problemUrl:problem.href,
-          language:codeOrbitUI.language(language),status:'ACCEPTED',sourceCode,submittedAt,externalSubmissionId:submissionId});
-      } catch {
-        if (statusErrorFor!==submissionId) {
-          statusErrorFor=submissionId;
-          codeOrbitUI.toast('Could not read the accepted Codeforces solution. Open its submission page to try again.');
-        }
-      } finally { reading=false; }
-      return;
-    }
-  }
   async function scan() {
-    await scanStatus();
     const match=location.pathname.match(SELECTORS.detailUrl);
     if (!match || lastUrl===location.href || reading) return;
     const submissionId=match[2] || match[4];
@@ -149,12 +87,6 @@
     reading=false;
     if (location.href!==pageUrl) return;
     if (!submittedAt) { lastUrl=pageUrl; codeOrbitUI.toast('Could not verify the submission time from recent Codeforces history. The submission was not pushed.'); return; }
-    let pending;
-    try { pending=JSON.parse(sessionStorage.getItem(pendingKey)); } catch { return; }
-    const problemId=(problemPath[1] || problemPath[3])+(problemPath[2] || problemPath[4]);
-    if (!pending || (pending.problem && pending.problem.toLowerCase()!==problemId.toLowerCase()) ||
-        Date.now()<pending.at || Date.now()-pending.at>20*60*1000 || new Date(submittedAt).getTime()<pending.at-2*60*1000) return;
-    sessionStorage.removeItem(pendingKey);
     lastUrl=pageUrl;
     const lines=source.querySelectorAll?.("ol.linenums > li");
     const sourceCode=lines?.length ? Array.from(lines, line=>line.textContent).join("\n") : source.textContent;

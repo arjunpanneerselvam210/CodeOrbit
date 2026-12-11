@@ -1,15 +1,6 @@
 (() => {
   // The standalone submission detail page exposes the author as a profile link.
   let queued = false, lastUrl = "";
-  const pendingKey = "codeorbit-leetcode-pending-submit";
-  document.addEventListener("click", event => {
-    const button = event.target.closest?.('button');
-    if (!button || button.disabled) return;
-    const label = (button.getAttribute('data-e2e-locator') || '').toLowerCase();
-    if (label !== 'console-submit-button' && !/^submit$/i.test(button.textContent.trim())) return;
-    const slug = location.pathname.match(/^\/problems\/([^/]+)\//)?.[1];
-    if (slug) sessionStorage.setItem(pendingKey, JSON.stringify({slug, at: Date.now(), previousId: location.pathname.match(/\/submissions\/(\d+)\/?$/)?.[1] || null}));
-  }, true);
   function profileHandle(href) {
     if (!href) return null;
     const url = new URL(href, location.href);
@@ -60,18 +51,12 @@
       console.info('[CodeOrbit] submission time unavailable; capture skipped');
       return;
     }
-    // Only prompt for a submission made in this tab, never when browsing history.
-    let pending;
-    try { pending = JSON.parse(sessionStorage.getItem(pendingKey)); } catch { return; }
-    if (!pending || pending.slug !== slug || pending.previousId === match[1] || Date.now() - pending.at > 20 * 60 * 1000 ||
-        Date.now() < pending.at || parsed.getTime() < pending.at - 2 * 60 * 1000) return;
     // The syntax highlighter inserts visible line-number spans into textContent.
     const cleaned = source.cloneNode(true);
     cleaned.querySelectorAll('.react-syntax-highlighter-line-number').forEach(node => node.remove());
     const sourceCode = cleaned.textContent;
     if (!sourceCode?.trim()) return;
     lastUrl = location.href;
-    sessionStorage.removeItem(pendingKey);
     codeOrbitUI.capture({platform:"LEETCODE",platformProblemId:slug,title,
       problemUrl:problemUrl.origin + problemUrl.pathname,language:codeOrbitUI.language(language),status:"ACCEPTED",
       sourceCode,submittedAt:parsed.toISOString(),externalSubmissionId:match[1]});
